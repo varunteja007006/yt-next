@@ -1,13 +1,15 @@
 import {
   getRegistry,
-  getZipExportMeta,
   removeDownload,
   startDownload,
   syncRegistry,
-  zipAllDownloads,
   type DownloadEntry,
   type DownloadMode,
 } from "@/lib/downloads";
+import { getZipExportMeta, zipAllDownloads } from "@/lib/download-zip";
+import { VIDEO_ID_RE } from "@/lib/csv";
+
+type DownloadRequest = Partial<Parameters<typeof startDownload>[0]>;
 
 const MODES: DownloadMode[] = [
   "audio-best",
@@ -17,25 +19,36 @@ const MODES: DownloadMode[] = [
   "muxed-itag",
 ];
 
+async function enqueueDownload({ videoId, mode, itag, label }: DownloadRequest) {
+  if (!videoId || !VIDEO_ID_RE.test(videoId)) {
+    return { error: "Invalid videoId", status: 400 };
+  }
+  if (!mode || !MODES.includes(mode)) {
+    return { error: "Invalid mode", status: 400 };
+  }
+  if (mode.endsWith("-itag") && !itag) {
+    return { error: "itag required for this mode", status: 400 };
+  }
+  try {
+    return { result: await startDownload({ videoId, mode, itag, label }) };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Failed to start download",
+      status: 500,
+    };
+  }
+}
+
 export async function GET() {
   await syncRegistry();
   return Response.json({ downloads: getRegistry(), zipMeta: getZipExportMeta() });
 }
 
 export async function POST(request: Request) {
-  let body: {
-    videoId?: string;
-    mode?: DownloadMode;
-    itag?: string;
-    label?: string;
+  let body: DownloadRequest & {
     action?: string;
     formatKey?: string;
-    items?: Array<{
-      videoId?: string;
-      mode?: DownloadMode;
-      itag?: string;
-      label?: string;
-    }>;
+    items?: Array<DownloadRequest | null>;
   };
   try {
     body = await request.json();
@@ -87,52 +100,15 @@ export async function POST(request: Request) {
       error?: string;
     }> = [];
     for (const item of body.items) {
-      const { videoId, mode, itag, label } = item ?? {};
-      if (!videoId || !/^[\w-]{11}$/.test(videoId)) {
-        results.push({ videoId: videoId ?? "", error: "Invalid videoId" });
-        continue;
-      }
-      if (!mode || !MODES.includes(mode)) {
-        results.push({ videoId, error: "Invalid mode" });
-        continue;
-      }
-      if (mode.endsWith("-itag") && !itag) {
-        results.push({ videoId, error: "itag required for this mode" });
-        continue;
-      }
-      try {
-        const result = await startDownload({ videoId, mode, itag, label });
-        results.push({ videoId, ...result });
-      } catch (error) {
-        results.push({
-          videoId,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to start download",
-        });
-      }
+      const { result, error } = await enqueueDownload(item ?? {});
+      results.push({ videoId: item?.videoId ?? "", ...result, error });
     }
     return Response.json({ results, downloads: getRegistry() });
   }
 
-  const { videoId, mode, itag, label } = body;
-  if (!videoId || !/^[\w-]{11}$/.test(videoId)) {
-    return Response.json({ error: "Invalid videoId" }, { status: 400 });
+  const { result, error, status } = await enqueueDownload(body);
+  if (status !== undefined) {
+    return Response.json({ error }, { status });
   }
-  if (!mode || !MODES.includes(mode)) {
-    return Response.json({ error: "Invalid mode" }, { status: 400 });
-  }
-  if (mode.endsWith("-itag") && !itag) {
-    return Response.json({ error: "itag required for this mode" }, { status: 400 });
-  }
-
-  try {
-    const result = await startDownload({ videoId, mode, itag, label });
-    return Response.json({ ...result, downloads: getRegistry() });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to start download";
-    return Response.json({ error: message }, { status: 500 });
-  }
+  return Response.json({ ...result, downloads: getRegistry() });
 }

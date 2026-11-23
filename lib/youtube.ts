@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "youtubei";
 
 import { getCache, setCache } from "./db";
@@ -28,21 +29,17 @@ const client = new Client();
 // Metadata is cached per video under `metadata:<videoId>`. The JSON payload is
 // the VideoMetadata or literal `null` (negative caching for missing videos).
 function getCachedMetadata(videoId: string): VideoMetadata | null | undefined {
-  const row = getCache(`metadata:${videoId}`);
-  if (!row) return undefined;
+  const value = getCache(`metadata:${videoId}`);
+  if (value === undefined) return undefined;
   try {
-    return JSON.parse(row.value) as VideoMetadata | null;
+    return JSON.parse(value) as VideoMetadata | null;
   } catch {
     return undefined;
   }
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function pickThumbnail(
-  thumbnails: Array<{ url: string; width: number }>
+  thumbnails: readonly { url: string; width: number }[]
 ): string {
   return (
     [...thumbnails].sort((a, b) => b.width - a.width)[0]?.url ?? ""
@@ -67,7 +64,7 @@ async function fetchOne(videoId: string): Promise<VideoMetadata | null> {
             ? video.duration
             : null,
         viewCount: video.viewCount ?? null,
-        thumbnail: pickThumbnail([...(video.thumbnails ?? [])]),
+        thumbnail: pickThumbnail(video.thumbnails ?? []),
         artist: music?.artist ?? null,
         album: music?.album ?? null,
         url: `https://www.youtube.com/watch?v=${videoId}`,

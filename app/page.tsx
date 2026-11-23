@@ -27,11 +27,12 @@ import {
   Video,
   X,
 } from "lucide-react";
+import { FormatPanel } from "@/components/organisms/format-panel";
 import { Button } from "@/components/ui/button";
 import { VIDEO_ID_RE } from "@/lib/csv";
-import { resolveBestFormat } from "@/lib/best-format";
-import type { DownloadEntry, DownloadRegistry } from "@/lib/downloads";
+import type { DownloadEntry, DownloadMode, DownloadRegistry } from "@/lib/downloads";
 import type { VideoFormatInfo } from "@/lib/formats";
+import type { MetadataResult } from "@/lib/youtube";
 
 const STORAGE_KEY = "yt-next:upload";
 const FONT_SCALE_MIN = 0.75;
@@ -70,22 +71,7 @@ function readUrlPageSize(): number {
   return PAGE_SIZE_OPTIONS.includes(value) ? value : PAGE_SIZE_DEFAULT;
 }
 
-type VideoMetadata = {
-  id: string;
-  title: string;
-  channel: string;
-  publishedAt: string;
-  duration: number | null;
-  viewCount: number | null;
-  thumbnail: string;
-  artist: string | null;
-  album: string | null;
-  url: string;
-};
-
-type ApiResult = {
-  videos: VideoMetadata[];
-  notFound: string[];
+type ApiResult = MetadataResult & {
   invalid: string[];
   uniqueIds: number;
 };
@@ -102,281 +88,6 @@ function formatDuration(seconds: number | null): string {
 function formatCount(n: number | null): string {
   if (n === null) return "-";
   return new Intl.NumberFormat("en-US", { notation: "compact" }).format(n);
-}
-
-function formatSize(bytes: number | null, approx: boolean): string {
-  if (bytes === null) return "?";
-  const mb = bytes / 1e6;
-  return `${approx ? "~" : ""}${mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(1) + " MB"}`;
-}
-
-function formatFormatSize(
-  f: VideoFormatInfo,
-  durationSeconds: number | null,
-): string {
-  if (f.sizeBytes !== null) return formatSize(f.sizeBytes, f.approx);
-  if (f.tbr && durationSeconds)
-    return formatSize(f.tbr * 125 * durationSeconds, true);
-  return "?";
-}
-
-function formatKeyFor(itag: string): string {
-  return `itag-${itag}`;
-}
-
-// Client-side key for a download request that is still in flight, before
-// the registry poll reflects it. itag requests key on the itag; best modes
-// key on the mode because the server resolves the itag.
-function downloadKey(videoId: string, mode: string, itag?: string): string {
-  return itag ? `${videoId}:itag-${itag}` : `${videoId}:${mode}`;
-}
-
-function FormatPanel({
-  video,
-  formats,
-  loading,
-  error,
-  entries,
-  pending,
-  onDownload,
-}: {
-  video: VideoMetadata;
-  formats?: VideoFormatInfo[];
-  loading: boolean;
-  error?: string;
-  entries: Record<string, DownloadEntry>;
-  pending: Set<string>;
-  onDownload: (
-    videoId: string,
-    mode: string,
-    itag?: string,
-    label?: string,
-  ) => void;
-}) {
-  const audioFormats = (formats ?? []).filter((f) => f.kind === "audio");
-  const videoFormats = (formats ?? []).filter(
-    (f) => f.kind !== "audio" && (f.height ?? 0) > 0,
-  );
-
-  // Best-mode requests are registered server-side under the resolved itag
-  // key, so look the entry up the same way (falling back to the legacy
-  // mode-named key while formats are unknown or resolution failed).
-  const bestEntry = (
-    mode: "video-best" | "audio-best",
-  ): DownloadEntry | undefined => {
-    if (formats) {
-      const resolved = resolveBestFormat(mode, formats);
-      if (resolved) return entries[formatKeyFor(resolved.itag)] ?? entries[mode];
-    }
-    return entries[mode];
-  };
-  const bestVideoEntry = bestEntry("video-best");
-  const bestAudioEntry = bestEntry("audio-best");
-  const bestVideoPending = pending.has(`${video.id}:video-best`);
-  const bestAudioPending = pending.has(`${video.id}:audio-best`);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          onClick={() =>
-            onDownload(
-              video.id,
-              "video-best",
-              undefined,
-              "Best video (max quality)",
-            )
-          }
-          disabled={
-            bestVideoEntry?.status === "done" ||
-            bestVideoEntry?.status === "in_progress" ||
-            bestVideoPending
-          }
-        >
-          {bestVideoPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Download className="size-3.5" />
-          )}
-          {bestVideoEntry?.status === "done"
-            ? `Video ✓ ${formatSize(bestVideoEntry.sizeBytes ?? null, false)}`
-            : bestVideoPending
-              ? "Starting…"
-              : bestVideoEntry
-                ? "Downloading…"
-                : "Best video (max)"}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() =>
-            onDownload(video.id, "audio-best", undefined, "Best audio")
-          }
-          disabled={
-            bestAudioEntry?.status === "done" ||
-            bestAudioEntry?.status === "in_progress" ||
-            bestAudioPending
-          }
-        >
-          {bestAudioPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Download className="size-3.5" />
-          )}
-          {bestAudioEntry?.status === "done"
-            ? `Audio ✓ ${formatSize(bestAudioEntry.sizeBytes ?? null, false)}`
-            : bestAudioPending
-              ? "Starting…"
-              : bestAudioEntry
-                ? "Downloading…"
-                : "Best audio"}
-        </Button>
-        <span className="text-xs text-slate-500">
-          Saved to <code>downloads/{video.id}/</code>
-        </span>
-      </div>
-
-      {loading && (
-        <div className="flex flex-col gap-4">
-          {[0, 1].map((group) => (
-            <div key={group}>
-              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-                {group === 0 ? "Video" : "Audio"}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {Array.from({ length: group === 0 ? 4 : 3 }, (_, i) => (
-                  <div
-                    key={i}
-                    className={`h-6 animate-pulse rounded-lg bg-slate-800 ${
-                      group === 0
-                        ? i % 2
-                          ? "w-20"
-                          : "w-24"
-                        : i % 2
-                          ? "w-16"
-                          : "w-20"
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {error && <p className="text-sm text-rose-300">{error}</p>}
-
-      {formats && formats.length === 0 && (
-        <p className="text-sm text-slate-400">No downloadable formats found.</p>
-      )}
-
-      {videoFormats.length > 0 && (
-        <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-            Video
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {videoFormats.map((f) => {
-              const entry = entries[formatKeyFor(f.itag)];
-              const pendingDownload = pending.has(
-                downloadKey(video.id, "", f.itag),
-              );
-              const busy =
-                pendingDownload ||
-                entry?.status === "in_progress" ||
-                entry?.status === "queued";
-              return (
-                <button
-                  key={f.itag}
-                  disabled={busy || entry?.status === "done"}
-                  onClick={() =>
-                    onDownload(
-                      video.id,
-                      f.kind === "muxed" ? "muxed-itag" : "video-only-itag",
-                      f.itag,
-                      `${f.label} ${f.ext.toUpperCase()}`,
-                    )
-                  }
-                  title={entry?.error}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                    entry?.status === "done"
-                      ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
-                      : busy
-                        ? "border-red-500/40 bg-red-500/10 text-red-200"
-                        : entry?.status === "failed"
-                          ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-slate-700 bg-slate-950/40 text-slate-200 hover:border-slate-500 hover:bg-slate-800"
-                  }`}
-                >
-                  {entry?.status === "failed" &&
-                    (pendingDownload ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <RotateCw className="size-3" />
-                    ))}
-                  <strong>{f.label}</strong>
-                  <span className="text-slate-500">
-                    {f.ext} · {formatFormatSize(f, video.duration)}
-                    {f.fps && f.fps > 30 ? ` · ${f.fps}fps` : ""}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {audioFormats.length > 0 && (
-        <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-            Audio
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {audioFormats.map((f) => {
-              const entry = entries[formatKeyFor(f.itag)];
-              const pendingDownload = pending.has(
-                downloadKey(video.id, "", f.itag),
-              );
-              const busy =
-                pendingDownload ||
-                entry?.status === "in_progress" ||
-                entry?.status === "queued";
-              return (
-                <button
-                  key={f.itag}
-                  disabled={busy || entry?.status === "done"}
-                  onClick={() =>
-                    onDownload(video.id, "audio-itag", f.itag, f.label)
-                  }
-                  title={entry?.error}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                    entry?.status === "done"
-                      ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
-                      : busy
-                         ? "border-red-500/40 bg-red-500/10 text-red-200"
-                        : entry?.status === "failed"
-                          ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-slate-700 bg-slate-950/40 text-slate-200 hover:border-slate-500 hover:bg-slate-800"
-                  }`}
-                >
-                  {entry?.status === "failed" &&
-                    (pendingDownload ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <RotateCw className="size-3" />
-                    ))}
-                  <strong>{f.label}</strong>
-                  <span className="text-slate-500">
-                    {f.ext} · {formatFormatSize(f, video.duration)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 type Filters = {
@@ -407,7 +118,7 @@ function durationBucket(seconds: number | null): "short" | "medium" | "long" {
 }
 
 function applyFilters(
-  videos: VideoMetadata[],
+  videos: MetadataResult["videos"],
   notFound: string[],
   f: Filters,
   downloadedIds: Set<string>,
@@ -639,11 +350,12 @@ export default function Home() {
 
   async function requestDownload(
     videoId: string,
-    mode: string,
+    mode: DownloadMode,
     itag?: string,
     label?: string,
   ) {
-    const key = downloadKey(videoId, mode, itag);
+    // Match the format panel's pending key before the registry reflects this request.
+    const key = `${videoId}:${itag ? `itag-${itag}` : mode}`;
     if (pendingRef.current.has(key)) return;
     pendingRef.current.add(key);
     setPendingDownloads((prev) => new Set(prev).add(key));
@@ -1195,7 +907,7 @@ export default function Home() {
                   className="h-10 w-full rounded-lg border border-slate-700 bg-slate-950/70 pl-9 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-red-500"
                 />
               </label>
-              <details className="filter-details group relative">
+              <details className="group relative">
                 <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
                   <ListFilter className="size-3.5 text-red-400" />
                   Filters

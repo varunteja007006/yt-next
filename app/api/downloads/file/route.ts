@@ -2,6 +2,7 @@ import { createReadStream, promises as fs } from "node:fs";
 import { Readable } from "node:stream";
 import path from "node:path";
 
+import { VIDEO_ID_RE } from "@/lib/csv";
 import { DOWNLOADS_DIR, getRegistry, syncRegistry } from "@/lib/downloads";
 
 export const runtime = "nodejs";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const videoId = url.searchParams.get("videoId") ?? "";
   const formatKey = url.searchParams.get("formatKey") ?? "";
-  if (!/^[\w-]{11}$/.test(videoId) || !formatKey) {
+  if (!VIDEO_ID_RE.test(videoId) || !formatKey) {
     return Response.json(
       { error: "videoId and formatKey required" },
       { status: 400 }

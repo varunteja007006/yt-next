@@ -40,10 +40,10 @@ type FormatsCacheEntry = {
 };
 
 function getCachedFormats(videoId: string): FormatsCacheEntry | undefined {
-  const row = getCache(`formats:${videoId}`);
-  if (!row) return undefined;
+  const value = getCache(`formats:${videoId}`);
+  if (value === undefined) return undefined;
   try {
-    return JSON.parse(row.value) as FormatsCacheEntry;
+    return JSON.parse(value) as FormatsCacheEntry;
   } catch {
     return undefined;
   }

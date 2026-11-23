@@ -94,13 +94,6 @@ export function getAllDownloadEntries(): DownloadEntryRow[] {
     .all() as DownloadEntryRow[];
 }
 
-export function countDownloadEntries(): number {
-  const row = getDb()
-    .prepare("SELECT COUNT(*) AS n FROM download_entries")
-    .get() as { n: number };
-  return row.n;
-}
-
 export function upsertDownloadEntry(entry: DownloadEntryRow): void {
   getDb()
     .prepare(
@@ -138,12 +131,11 @@ export function deleteDownloadEntry(videoId: string, formatKey: string): void {
     .run(videoId, formatKey);
 }
 
-export function getCache(key: string): { value: string; fetchedAt: string } | undefined {
+export function getCache(key: string): string | undefined {
   const row = getDb()
-    .prepare("SELECT value, fetched_at FROM cache WHERE key = ?")
-    .get(key) as { value: string; fetched_at: string } | undefined;
-  if (!row) return undefined;
-  return { value: row.value, fetchedAt: row.fetched_at };
+    .prepare("SELECT value FROM cache WHERE key = ?")
+    .get(key) as { value: string } | undefined;
+  return row?.value;
 }
 
 export function getSetting(key: string): string | undefined {

@@ -9,7 +9,6 @@
   --canvas: #0f080b;
   --accent: #ff4d4d;
   --accent-strong: #ff0000;
-  --danger: #fda4af;
   color-scheme: dark;
 }
 
@@ -90,10 +89,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .text-slate-600 { color: #654c54; }
 .border-slate-700 { border-color: #4b2c35; }
 .border-slate-800 { border-color: #3a242b; }
-.bg-slate-950\/35 { background-color: rgb(18 8 12 / .45); }
 .bg-slate-950\/40 { background-color: rgb(18 8 12 / .55); }
 .bg-slate-950\/70 { background-color: rgb(18 8 12 / .86); }
-.bg-slate-800\/40:hover { background-color: rgb(67 31 40 / .4); }
 .bg-slate-800\/70 { background-color: rgb(67 31 40 / .7); }
 .hover\:bg-slate-800:hover { background-color: #2a171e; }
 .divide-slate-800 > :not(:last-child) { border-color: #3a242b; }

@@ -1,4 +1,4 @@
-export type CsvRow = Record<string, string>;
+type CsvRow = Record<string, string>;
 
 function splitCsvLine(line: string): string[] {
   const fields: string[] = [];
@@ -31,37 +31,37 @@ function splitCsvLine(line: string): string[] {
   return fields;
 }
 
-export function parseCsv(text: string): CsvRow[] {
-  const lines = text
+function readCsv(text: string): { header: string[]; rows: CsvRow[] } {
+  const [firstLine, ...lines] = text
     .split(/\r?\n/)
     .filter((line) => line.trim().length > 0);
 
-  if (lines.length < 2) return [];
+  const header = firstLine === undefined ? [] : splitCsvLine(firstLine).map((h) => h.trim());
 
-  const headers = splitCsvLine(lines[0]).map((h) => h.trim());
-  const rows: CsvRow[] = [];
-
-  for (const line of lines.slice(1)) {
+  const rows = lines.map((line) => {
     const values = splitCsvLine(line);
     const row: CsvRow = {};
-    headers.forEach((header, i) => {
-      row[header] = (values[i] ?? "").trim();
+    header.forEach((name, i) => {
+      row[name] = (values[i] ?? "").trim();
     });
-    rows.push(row);
-  }
+    return row;
+  });
 
-  return rows;
+  return { header, rows };
+}
+
+export function parseCsv(text: string): CsvRow[] {
+  return readCsv(text).rows;
 }
 
 export const VIDEO_ID_RE = /^[\w-]{11}$/;
 
 // Quote only when the field would break the row: comma, quote or newline.
-// Same rule as the takeout merge so round-trips stay consistent.
 function csvField(value: string): string {
   return /[,\r\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-function csvLine(fields: string[]): string {
+export function csvLine(fields: string[]): string {
   return fields.map(csvField).join(",");
 }
 
@@ -73,18 +73,12 @@ export function removeVideoRows(
   csv: string,
   videoId: string,
 ): { csv: string; removed: number } {
-  const lines = csv
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
-  if (lines.length < 2) return { csv, removed: 0 };
-
-  const header = splitCsvLine(lines[0]).map((h) => h.trim());
+  const { header, rows } = readCsv(csv);
   const idHeader = header.find(
     (h) => h === "Video ID" || h === "VideoId" || h === "video_id",
   );
   if (!idHeader) return { csv, removed: 0 };
 
-  const rows = parseCsv(csv);
   const kept = rows.filter((row) => row[idHeader] !== videoId);
   const removed = rows.length - kept.length;
   if (removed === 0) return { csv, removed: 0 };
@@ -100,22 +94,14 @@ export function extractVideoIds(rows: CsvRow[]): {
   ids: string[];
   invalid: string[];
 } {
-  const seen = new Set<string>();
-  const ids: string[] = [];
-  const invalid: string[] = [];
+  const ids = new Set<string>();
+  const invalid = new Set<string>();
 
   for (const row of rows) {
     const raw = row["Video ID"] ?? row["VideoId"] ?? row["video_id"] ?? "";
     if (!raw) continue;
-    if (!VIDEO_ID_RE.test(raw)) {
-      if (!invalid.includes(raw)) invalid.push(raw);
-      continue;
-    }
-    if (!seen.has(raw)) {
-      seen.add(raw);
-      ids.push(raw);
-    }
+    (VIDEO_ID_RE.test(raw) ? ids : invalid).add(raw);
   }
 
-  return { ids, invalid };
+  return { ids: [...ids], invalid: [...invalid] };
 }

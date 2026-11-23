@@ -1,7 +1,7 @@
 import { createReadStream, promises as fs } from "node:fs";
 import { Readable } from "node:stream";
 
-import { ZIP_PATH, ensureFreshZip } from "@/lib/downloads";
+import { ZIP_PATH, ensureFreshZip } from "@/lib/download-zip";
 
 // Streams the export archive as a browser download so the file lands in the
 // user's Downloads folder regardless of where the server process runs. The

@@ -1,10 +1,11 @@
+import { VIDEO_ID_RE } from "@/lib/csv";
 import { getFormats } from "@/lib/formats";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const videoId = params.get("videoId");
   const refresh = params.get("refresh") === "1";
-  if (!videoId || !/^[\w-]{11}$/.test(videoId)) {
+  if (!videoId || !VIDEO_ID_RE.test(videoId)) {
     return Response.json({ error: "Invalid videoId" }, { status: 400 });
   }
 

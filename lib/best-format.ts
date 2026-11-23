@@ -1,6 +1,6 @@
 // Shared, dependency-free logic for resolving "best" download modes to the
 // concrete format (itag) yt-dlp would pick. Used by both the server
-// (lib/downloads.ts) and the client (app/page.tsx) so both agree on which
+// (lib/downloads.ts) and the format panel so both agree on which
 // registry entry (`itag-<itag>`) a best-mode download maps to.
 
 type BestFormatCandidate = {
@@ -27,11 +27,11 @@ export function resolveBestFormat(
     const audio = formats.filter((f) => f.kind === "audio");
     const m4a = audio.filter((f) => f.ext === "m4a");
     const pool = m4a.length > 0 ? m4a : audio;
-    return [...pool].sort((a, b) => (b.abr ?? 0) - (a.abr ?? 0))[0];
+    return pool.sort((a, b) => (b.abr ?? 0) - (a.abr ?? 0))[0];
   }
 
   const video = formats.filter((f) => f.kind !== "audio" && (f.height ?? 0) > 0);
-  return [...video].sort((a, b) => {
+  return video.sort((a, b) => {
     if ((b.height ?? 0) !== (a.height ?? 0)) {
       return (b.height ?? 0) - (a.height ?? 0);
     }

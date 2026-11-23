@@ -1,4 +1,4 @@
-import { parseCsv } from "@/lib/csv";
+import { csvLine, parseCsv, VIDEO_ID_RE } from "@/lib/csv";
 
 // Column set/order mirrors youtube-music-video-ids-merged.csv exactly.
 const MERGED_HEADER = [
@@ -14,10 +14,9 @@ const MERGED_HEADER = [
 ];
 
 const MERGED_NAME = "youtube-music-video-ids-merged.csv";
-const VIDEO_ID_RE = /^[\w-]{11}$/;
 const MUSIC_LIBRARY_FILE = "music library songs.csv";
 
-export type TakeoutStats = {
+type TakeoutStats = {
   files: number;
   rows: number;
   uniqueVideos: number;
@@ -26,7 +25,7 @@ export type TakeoutStats = {
   sources: string[];
 };
 
-export type TakeoutMerge = {
+type TakeoutMerge = {
   csv: string;
   name: string;
   stats: TakeoutStats;
@@ -48,15 +47,6 @@ function isMusicLibrary(name: string, text: string): boolean {
   const header = text.split(/\r?\n/, 1)[0] ?? "";
   if (header.includes("Song Title")) return true;
   return name.split("/").pop() === MUSIC_LIBRARY_FILE;
-}
-
-// Quote only when the field would break the row: comma, quote or newline.
-function csvField(value: string): string {
-  return /[,\r\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-function csvLine(fields: string[]): string {
-  return fields.map(csvField).join(",");
 }
 
 export function mergeTakeoutCsvs(
