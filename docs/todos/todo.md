@@ -25,6 +25,7 @@
 | `download-queue-timeouts-fast-post-2026-11-14.md` | 100% |
 | `pagination-survives-refresh-2026-11-15.md` |       100% |
 | `zip-all-downloads-2026-11-15.md` |                 100% |
+| `done/accessible-themes-2026-11-23.md` | 100% |
 
 ## My personal thoughts
 
