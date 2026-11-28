@@ -12,7 +12,7 @@ type BestFormatCandidate = {
   tbr: number | null;
 };
 
-type BestMode = "audio-best" | "video-best";
+export type BestMode = "audio-best" | "video-best";
 
 // Mirrors yt-dlp's selection closely enough for dedup purposes:
 // - audio-best (`bestaudio[ext=m4a]/bestaudio`): prefer m4a, highest abr.

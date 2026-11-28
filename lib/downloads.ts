@@ -13,6 +13,7 @@ import {
   setSetting,
   upsertDownloadEntry,
 } from "./db";
+import { spawnYtDlp } from "./yt-dlp";
 
 export type DownloadStatus = "queued" | "in_progress" | "done" | "failed";
 
@@ -272,7 +273,7 @@ export async function syncRegistry() {
 
 async function runYtDlp(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("yt-dlp", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnYtDlp(args);
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {

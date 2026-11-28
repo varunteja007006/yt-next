@@ -79,14 +79,16 @@ pnpm start --hostname localhost
   and one 11-character YouTube ID per row. The app looks up each unique valid
   ID once. The repository includes a
   [sample merged CSV](youtube-music-video-ids-merged.csv).
-- **Google Takeout.** Select playlist `*-videos.csv` files and, if available,
-  `music library songs.csv` together in the file picker. The merge accepts up
+- **Google Takeout.** Choose or drop playlist CSVs such as `Fav videos.csv`
+  and, if available, `music library songs.csv` together. The merge accepts up
   to 50 CSVs at 5 MiB per file and reports counts for unique IDs, IDs appearing
   more than once, and invalid IDs. The merged result also has to fit the
   metadata import limit of 5,242,880 characters.
 
-Select **Fetch metadata** to load and save the library. A new import replaces
-the saved library, which the app reloads on startup. **Remove from library**
+Select **Fetch metadata** to start processing. The sidebar shows the current
+step while Cliproom reads or merges the CSVs, fetches metadata, and saves the
+library. A successful import replaces the saved library, which the app reloads
+on startup. **Remove from library**
 drops every CSV row for that video and keeps downloaded media. **Reset**
 clears the saved library and keeps downloaded media.
 
@@ -103,10 +105,33 @@ clears the saved library and keeps downloaded media.
    the row, **Redownload** to replace a download, or **Delete** to remove its
    file.
 
-The library displays up to 10 items per page. Use **Prev** and **Next** in
-the sidebar. The page number is restored from the URL on refresh or when you
-follow a pagination link. Invalid page numbers and values below 1 open page 1.
-Values above the last page open the last page. Fresh CSV imports start on page 1.
+Use **Rows per page** to show 10, 25, 50, or 100 items, then use **Prev** and
+**Next** to browse. The page number and size are restored from the URL on
+refresh or when you follow a pagination link. Page sizes outside these choices
+use 10. Invalid page numbers and values below 1 open page 1. Values above the
+last page open the last page. Changing the page size or importing a CSV opens
+page 1.
+
+### Download age-restricted videos
+
+Sign in to YouTube in a browser profile on the machine running the app. Confirm
+that the account can play the video. Add the browser to `.env.local` in the
+project directory. For example, use:
+
+```dotenv
+YTDLP_COOKIES_FROM_BROWSER=firefox
+```
+
+Restart the app and retry the download. While this setting is enabled, yt-dlp
+reads that profile's cookies for format lookups and downloads. You can use
+`chrome` or specify a profile such as `firefox:your-profile`. For Flatpak and
+other profile locations, see the
+[yt-dlp browser cookie guide](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp).
+
+If the Linux package reports that `secretstorage` is missing, use the official
+standalone Linux executable, which bundles that dependency. Set `YTDLP_BIN`
+in `.env.local` to the absolute path to that executable.
+[yt-dlp release downloads](https://github.com/yt-dlp/yt-dlp/releases/latest)
 
 ## Export a ZIP
 

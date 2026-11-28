@@ -18,6 +18,7 @@ user: varunteja
 | File | Description | Status | Completion |
 | --- | --- | --- | ---: |
 | [slim-library-scrollbars-2026-11-28.md](done/slim-library-scrollbars-2026-11-28.md) | Slim down library scrollbars and reserve gutter space. | done | 100% |
+| [yt-dlp-browser-auth-2026-11-28.md](done/yt-dlp-browser-auth-2026-11-28.md) | Enable browser cookies for age-restricted video downloads. | done | 100% |
 | [full-red-theme-2026-09-27.md](done/full-red-theme-2026-09-27.md) | Apply the red theme throughout the app. | done | 100% |
 | [search-surface-theme-2026-09-27.md](done/search-surface-theme-2026-09-27.md) | Match the search field and filter controls to the theme. | done | 100% |
 | [search-toolbar-2026-09-27.md](done/search-toolbar-2026-09-27.md) | Refine the search and filter toolbar. | done | 100% |
@@ -43,6 +44,19 @@ user: varunteja
 | [refresh-cliproom-theme-2026-11-23.md](done/refresh-cliproom-theme-2026-11-23.md) | Refresh the theme and add a compact sidebar with 10-row pagination. | done | 100% |
 | [align-sidebar-metrics-2026-11-23.md](done/align-sidebar-metrics-2026-11-23.md) | Group and align key library numbers in the sidebar. | done | 100% |
 | [prettier-formatting-2026-11-28.md](done/prettier-formatting-2026-11-28.md) | Integrate Prettier with ESLint and format source code. | done | 100% |
+| [shadcn-theme-2026-11-28.md](done/shadcn-theme-2026-11-28.md) | Set up shadcn/ui and apply the supplied Cliproom theme. | done | 100% |
+| [library-upload-guidance-2026-11-28.md](done/library-upload-guidance-2026-11-28.md) | Explain supported CSV files beside the library picker. | done | 100% |
+| [csv-upload-and-pagination-2026-11-28.md](done/csv-upload-and-pagination-2026-11-28.md) | Add Dice UI CSV selection, import progress, and aligned pagination with a page-size selector. | done | 100% |
+| [apply-light-and-dark-theme-2026-11-28.md](done/apply-light-and-dark-theme-2026-11-28.md) | Apply the supplied light and dark theme to Cliproom. | done | 100% |
+| [refine-library-sidebar-2026-11-28.md](done/refine-library-sidebar-2026-11-28.md) | Use shadcn selection controls and tooltips, and give the library sidebar more breathing room. | done | 100% |
+| [batch-download-action-bar-2026-11-28.md](done/batch-download-action-bar-2026-11-28.md) | Move selected-row download actions into the Dice UI Action Bar. | done | 100% |
+| [search-channel-filter-2026-11-28.md](done/search-channel-filter-2026-11-28.md) | Make the library channel filter searchable. | done | 100% |
+| [remove-redundant-youtube-link-2026-11-28.md](done/remove-redundant-youtube-link-2026-11-28.md) | Remove the duplicate YouTube link from library rows. | done | 100% |
+| [split-row-download-button-2026-11-28.md](done/split-row-download-button-2026-11-28.md) | Add one-click row downloads with a menu for presets and specific formats. | done | 100% |
+| [bulk-delete-selected-rows-2026-11-28.md](done/bulk-delete-selected-rows-2026-11-28.md) | Add bulk removal of selected videos from the library. | done | 100% |
+| [pagination-scroll-to-top-2026-11-28.md](done/pagination-scroll-to-top-2026-11-28.md) | Return to the top when the library page changes. | done | 100% |
+| [library-table-spacing-2026-11-28.md](done/library-table-spacing-2026-11-28.md) | Improve library table spacing and readability. | done | 100% |
+| [library-thumbnail-layout-2026-11-28.md](done/library-thumbnail-layout-2026-11-28.md) | Align library details and download badges beside the thumbnail. | done | 100% |
 
 ## My personal thoughts
 

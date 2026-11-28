@@ -1,6 +1,5 @@
-import { spawn } from "node:child_process";
-
 import { getCache, setCache } from "./db";
+import { spawnYtDlp } from "./yt-dlp";
 
 export type VideoFormatInfo = {
   itag: string;
@@ -119,23 +118,17 @@ export async function getFormats(
 
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawn(
-      "yt-dlp",
-      [
-        "-J",
-        "--no-playlist",
-        "--js-runtimes",
-        "node",
-        "--socket-timeout",
-        "15",
-        "--retries",
-        "3",
-        url,
-      ],
-      {
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const child = spawnYtDlp([
+      "-J",
+      "--no-playlist",
+      "--js-runtimes",
+      "node",
+      "--socket-timeout",
+      "15",
+      "--retries",
+      "3",
+      url,
+    ]);
     let out = "";
     let err = "";
     const timer = setTimeout(() => {

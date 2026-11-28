@@ -4,6 +4,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,21 +17,25 @@ import {
   ChevronDown,
   Clapperboard,
   Download,
-  ExternalLink,
   ListFilter,
   Loader2,
-  Music,
   Play,
   RotateCcw,
   RotateCw,
   Search,
   Trash2,
-  Video,
   X,
 } from "lucide-react";
+import { OptionSelect } from "@/components/atoms/option-select";
+import { ThemeToggle } from "@/components/atoms/theme-toggle";
+import { TooltipHint } from "@/components/atoms/tooltip-hint";
+import { ChannelFilter } from "@/components/molecules/channel-filter";
+import { CsvFilePicker } from "@/components/molecules/csv-file-picker";
+import { RowDownloadButton } from "@/components/molecules/row-download-button";
+import { SelectionActionBar } from "@/components/molecules/selection-action-bar";
 import { Button } from "@/components/ui/button";
 import { VIDEO_ID_RE } from "@/lib/csv";
-import { resolveBestFormat } from "@/lib/best-format";
+import { resolveBestFormat, type BestMode } from "@/lib/best-format";
 import type { DownloadEntry, DownloadRegistry } from "@/lib/downloads";
 import type { VideoFormatInfo } from "@/lib/formats";
 
@@ -39,8 +44,42 @@ const FONT_SCALE_MIN = 0.75;
 const FONT_SCALE_MAX = 1.5;
 const FONT_SCALE_STEP = 0.125;
 const FONT_SCALE_DEFAULT = 1;
-const PAGE_SIZE = 10;
+const PAGE_SIZES = [10, 25, 50, 100];
+const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((size) => ({
+  value: size,
+  label: String(size),
+}));
+const DURATION_OPTIONS = [
+  { value: "all", label: "Any duration" },
+  { value: "short", label: "< 5 min" },
+  { value: "medium", label: "5 – 20 min" },
+  { value: "long", label: "> 20 min" },
+] as const;
+const AVAILABILITY_OPTIONS = [
+  { value: "all", label: "All status" },
+  { value: "found", label: "Found only" },
+  { value: "notFound", label: "Not found only" },
+] as const;
+const DEFAULT_PAGE_SIZE = 10;
 const PAGE_URL_PARAM = "page";
+const PAGE_SIZE_URL_PARAM = "pageSize";
+const IMPORT_STATUS = {
+  restore: "Checking for a saved library…",
+  read: "Reading CSV…",
+  merge: "Merging CSV files…",
+  metadata:
+    "Fetching YouTube metadata. Large libraries may take a few minutes.",
+  save: "Saving library…",
+  reset: "Clearing library…",
+};
+
+function readUrlPageSize() {
+  if (typeof window === "undefined") return DEFAULT_PAGE_SIZE;
+  const size = Number(
+    new URLSearchParams(window.location.search).get(PAGE_SIZE_URL_PARAM),
+  );
+  return PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE;
+}
 
 function clampFontScale(value: number): number {
   const steps = Math.round(value / FONT_SCALE_STEP);
@@ -80,6 +119,26 @@ type ApiResult = {
   invalid: string[];
   uniqueIds: number;
 };
+
+async function fetchLibraryMetadata(csv: string): Promise<ApiResult> {
+  const response = await fetch("/api/metadata", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ csv }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Could not fetch metadata.");
+  return data;
+}
+
+async function saveLibraryCsv(csv: string, name: string) {
+  const response = await fetch("/api/library", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, csv }),
+  });
+  if (!response.ok) throw new Error("Could not save the library. Try again.");
+}
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "-";
@@ -122,6 +181,32 @@ function downloadKey(videoId: string, mode: string, itag?: string): string {
   return itag ? `${videoId}:itag-${itag}` : `${videoId}:${mode}`;
 }
 
+function presetStatus(
+  videoId: string,
+  mode: BestMode,
+  entries: Record<string, DownloadEntry>,
+  formats: VideoFormatInfo[] | undefined,
+  pending: Set<string>,
+) {
+  if (pending.has(downloadKey(videoId, mode))) return "starting";
+
+  const resolved = formats && resolveBestFormat(mode, formats);
+  if (resolved)
+    return (entries[formatKeyFor(resolved.itag)] ?? entries[mode])?.status;
+
+  // Resolved presets keep their original labels when the server re-keys them.
+  // Recognize them before the detailed formats have been loaded in this tab.
+  const label = mode === "audio-best" ? "Best audio" : "Best video";
+  return (
+    entries[mode] ??
+    Object.values(entries).find(
+      (entry) =>
+        entry.label === label ||
+        (mode === "video-best" && entry.label === "Best video (max quality)"),
+    )
+  )?.status;
+}
+
 function FormatPanel({
   video,
   formats,
@@ -149,98 +234,24 @@ function FormatPanel({
     (f) => f.kind !== "audio" && (f.height ?? 0) > 0,
   );
 
-  // Best-mode requests are registered server-side under the resolved itag
-  // key, so look the entry up the same way (falling back to the legacy
-  // mode-named key while formats are unknown or resolution failed).
-  const bestEntry = (
-    mode: "video-best" | "audio-best",
-  ): DownloadEntry | undefined => {
-    if (formats) {
-      const resolved = resolveBestFormat(mode, formats);
-      if (resolved)
-        return entries[formatKeyFor(resolved.itag)] ?? entries[mode];
-    }
-    return entries[mode];
-  };
-  const bestVideoEntry = bestEntry("video-best");
-  const bestAudioEntry = bestEntry("audio-best");
-  const bestVideoPending = pending.has(`${video.id}:video-best`);
-  const bestAudioPending = pending.has(`${video.id}:audio-best`);
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          onClick={() =>
-            onDownload(
-              video.id,
-              "video-best",
-              undefined,
-              "Best video (max quality)",
-            )
-          }
-          disabled={
-            bestVideoEntry?.status === "done" ||
-            bestVideoEntry?.status === "in_progress" ||
-            bestVideoPending
-          }
-        >
-          {bestVideoPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Download className="size-3.5" />
-          )}
-          {bestVideoEntry?.status === "done"
-            ? `Video ✓ ${formatSize(bestVideoEntry.sizeBytes ?? null, false)}`
-            : bestVideoPending
-              ? "Starting…"
-              : bestVideoEntry
-                ? "Downloading…"
-                : "Best video (max)"}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() =>
-            onDownload(video.id, "audio-best", undefined, "Best audio")
-          }
-          disabled={
-            bestAudioEntry?.status === "done" ||
-            bestAudioEntry?.status === "in_progress" ||
-            bestAudioPending
-          }
-        >
-          {bestAudioPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Download className="size-3.5" />
-          )}
-          {bestAudioEntry?.status === "done"
-            ? `Audio ✓ ${formatSize(bestAudioEntry.sizeBytes ?? null, false)}`
-            : bestAudioPending
-              ? "Starting…"
-              : bestAudioEntry
-                ? "Downloading…"
-                : "Best audio"}
-        </Button>
-        <span className="text-xs text-muted">
-          Saved to <code>downloads/{video.id}/</code>
-        </span>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Saved to <code>downloads/{video.id}/</code>
+      </p>
 
       {loading && (
         <div className="flex flex-col gap-4">
           {[0, 1].map((group) => (
             <div key={group}>
-              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
                 {group === 0 ? "Video" : "Audio"}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {Array.from({ length: group === 0 ? 4 : 3 }, (_, i) => (
                   <div
                     key={i}
-                    className={`h-6 animate-pulse rounded-lg bg-raised ${
+                    className={`h-6 animate-pulse rounded-lg bg-muted ${
                       group === 0
                         ? i % 2
                           ? "w-20"
@@ -256,15 +267,17 @@ function FormatPanel({
           ))}
         </div>
       )}
-      {error && <p className="text-sm text-rose-300">{error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
 
       {formats && formats.length === 0 && (
-        <p className="text-sm text-muted">No downloadable formats found.</p>
+        <p className="text-sm text-muted-foreground">
+          No downloadable formats found.
+        </p>
       )}
 
       {videoFormats.length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             Video
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -278,40 +291,40 @@ function FormatPanel({
                 entry?.status === "in_progress" ||
                 entry?.status === "queued";
               return (
-                <button
-                  key={f.itag}
-                  disabled={busy || entry?.status === "done"}
-                  onClick={() =>
-                    onDownload(
-                      video.id,
-                      f.kind === "muxed" ? "muxed-itag" : "video-only-itag",
-                      f.itag,
-                      `${f.label} ${f.ext.toUpperCase()}`,
-                    )
-                  }
-                  title={entry?.error}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                    entry?.status === "done"
-                      ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
-                      : busy
-                        ? "border-brand/40 bg-brand/10 text-brand"
-                        : entry?.status === "failed"
-                          ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-control bg-recessed text-secondary hover:border-muted hover:bg-raised"
-                  }`}
-                >
-                  {entry?.status === "failed" &&
-                    (pendingDownload ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <RotateCw className="size-3" />
-                    ))}
-                  <strong>{f.label}</strong>
-                  <span className="text-muted">
-                    {f.ext} · {formatFormatSize(f, video.duration)}
-                    {f.fps && f.fps > 30 ? ` · ${f.fps}fps` : ""}
-                  </span>
-                </button>
+                <TooltipHint key={f.itag} content={entry?.error}>
+                  <button
+                    disabled={busy || entry?.status === "done"}
+                    onClick={() =>
+                      onDownload(
+                        video.id,
+                        f.kind === "muxed" ? "muxed-itag" : "video-only-itag",
+                        f.itag,
+                        `${f.label} ${f.ext.toUpperCase()}`,
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                      entry?.status === "done"
+                        ? "border-success/40 bg-success/10 text-success"
+                        : busy
+                          ? "border-primary/40 bg-primary/10 text-primary"
+                          : entry?.status === "failed"
+                            ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                            : "border-border bg-background text-foreground hover:border-ring hover:bg-muted"
+                    }`}
+                  >
+                    {entry?.status === "failed" &&
+                      (pendingDownload ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <RotateCw className="size-3" />
+                      ))}
+                    <strong>{f.label}</strong>
+                    <span className="text-muted-foreground">
+                      {f.ext} · {formatFormatSize(f, video.duration)}
+                      {f.fps && f.fps > 30 ? ` · ${f.fps}fps` : ""}
+                    </span>
+                  </button>
+                </TooltipHint>
               );
             })}
           </div>
@@ -320,7 +333,7 @@ function FormatPanel({
 
       {audioFormats.length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             Audio
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -334,34 +347,34 @@ function FormatPanel({
                 entry?.status === "in_progress" ||
                 entry?.status === "queued";
               return (
-                <button
-                  key={f.itag}
-                  disabled={busy || entry?.status === "done"}
-                  onClick={() =>
-                    onDownload(video.id, "audio-itag", f.itag, f.label)
-                  }
-                  title={entry?.error}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                    entry?.status === "done"
-                      ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
-                      : busy
-                        ? "border-brand/40 bg-brand/10 text-brand"
-                        : entry?.status === "failed"
-                          ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-control bg-recessed text-secondary hover:border-muted hover:bg-raised"
-                  }`}
-                >
-                  {entry?.status === "failed" &&
-                    (pendingDownload ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <RotateCw className="size-3" />
-                    ))}
-                  <strong>{f.label}</strong>
-                  <span className="text-muted">
-                    {f.ext} · {formatFormatSize(f, video.duration)}
-                  </span>
-                </button>
+                <TooltipHint key={f.itag} content={entry?.error}>
+                  <button
+                    disabled={busy || entry?.status === "done"}
+                    onClick={() =>
+                      onDownload(video.id, "audio-itag", f.itag, f.label)
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                      entry?.status === "done"
+                        ? "border-success/40 bg-success/10 text-success"
+                        : busy
+                          ? "border-primary/40 bg-primary/10 text-primary"
+                          : entry?.status === "failed"
+                            ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                            : "border-border bg-background text-foreground hover:border-ring hover:bg-muted"
+                    }`}
+                  >
+                    {entry?.status === "failed" &&
+                      (pendingDownload ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <RotateCw className="size-3" />
+                      ))}
+                    <strong>{f.label}</strong>
+                    <span className="text-muted-foreground">
+                      {f.ext} · {formatFormatSize(f, video.duration)}
+                    </span>
+                  </button>
+                </TooltipHint>
               );
             })}
           </div>
@@ -436,13 +449,17 @@ function applyFilters(
 export default function Home() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [mergeNote, setMergeNote] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const loadingRef = useRef(false);
-  const [loading, setLoading] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const loadingRef = useRef(true);
+  const [importPhase, setImportPhase] = useState<
+    keyof typeof IMPORT_STATUS | null
+  >("restore");
+  const loading = importPhase !== null;
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ApiResult | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [page, setPage] = useState(readUrlPage);
+  const [pageSize, setPageSize] = useState(readUrlPageSize);
   const [registry, setRegistry] = useState<DownloadRegistry>({});
   const [formatsByVideo, setFormatsByVideo] = useState<
     Record<string, VideoFormatInfo[]>
@@ -465,7 +482,10 @@ export default function Home() {
     new Set(),
   );
   const [removingKey, setRemovingKey] = useState<string | null>(null);
-  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{
+    ids: ReadonlySet<string>;
+    batch: boolean;
+  } | null>(null);
   const [playing, setPlaying] = useState<{
     videoId: string;
     formatKey: string;
@@ -473,17 +493,20 @@ export default function Home() {
   const [fontScale, setFontScale] = useState(FONT_SCALE_DEFAULT);
   const fontScaleLoadedRef = useRef(false);
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<Set<string>>(new Set());
 
-  const channels = useMemo(
-    () =>
-      result
-        ? [
-            ...new Set(result.videos.map((v) => v.channel).filter(Boolean)),
-          ].sort()
-        : [],
-    [result],
-  );
+  const channelOptions = useMemo(() => {
+    const channels = new Set(
+      result?.videos.map((v) => v.channel).filter(Boolean),
+    );
+    return [
+      { value: "all", label: "All channels" },
+      ...[...channels]
+        .sort()
+        .map((channel) => ({ value: channel, label: channel })),
+    ];
+  }, [result]);
 
   const downloadedIds = useMemo(
     () =>
@@ -517,13 +540,13 @@ export default function Home() {
   );
 
   const totalItems = matchedVideos.length + matchedNotFound.length;
-  const pageCount = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
   // Clamp without an effect: the stored page may exceed pageCount when the
   // list shrinks (e.g. a row deletion); the derived value is what's rendered.
   const currentPage = Math.min(page, pageCount);
   const { pageVideos, pageNotFound } = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    const end = start + PAGE_SIZE;
+    const start = (currentPage - 1) * pageSize;
+    const end = start + pageSize;
     const videosUpTo = matchedVideos.length;
     const sliceVideos = matchedVideos.slice(
       Math.min(start, videosUpTo),
@@ -537,7 +560,14 @@ export default function Home() {
           )
         : [];
     return { pageVideos: sliceVideos, pageNotFound: sliceNotFound };
-  }, [matchedVideos, matchedNotFound, currentPage]);
+  }, [matchedVideos, matchedNotFound, currentPage, pageSize]);
+
+  useLayoutEffect(() => {
+    const results = resultsRef.current;
+    if (!results) return;
+    results.scrollTop = 0;
+    window.scrollTo({ top: 0 });
+  }, [currentPage, pageSize]);
 
   function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setPage(1);
@@ -610,6 +640,7 @@ export default function Home() {
     setExpandedId(videoId);
     if (formatsByVideo[videoId] || formatsLoading[videoId]) return;
 
+    setFormatsError((s) => ({ ...s, [videoId]: "" }));
     setFormatsLoading((s) => ({ ...s, [videoId]: true }));
     try {
       const res = await fetch(`/api/formats?videoId=${videoId}`);
@@ -639,6 +670,7 @@ export default function Home() {
     if (pendingRef.current.has(key)) return;
     pendingRef.current.add(key);
     setPendingDownloads((prev) => new Set(prev).add(key));
+    setError(null);
     try {
       const res = await fetch("/api/downloads", {
         method: "POST",
@@ -649,9 +681,13 @@ export default function Home() {
       if (res.ok) {
         if (data.downloads) setRegistry(data.downloads);
         if (!data.skipped) refreshDownloads();
+      } else {
+        setError(data.error ?? "Could not start download.");
       }
     } catch {
-      // entry stays queued in registry via polling
+      setError(
+        "Could not start download. Check your connection and try again.",
+      );
     } finally {
       pendingRef.current.delete(key);
       setPendingDownloads((prev) => {
@@ -681,14 +717,25 @@ export default function Home() {
     }
   }
 
-  async function deleteVideoRow(id: string) {
-    if (deletingVideoId) return;
-    setDeletingVideoId(id);
+  async function deleteVideoRows(ids: ReadonlySet<string>, batch = false) {
+    if (ids.size === 0 || deleting || batchLoading || loadingRef.current)
+      return;
+    if (
+      batch &&
+      !window.confirm(
+        `Delete ${ids.size} selected ${ids.size === 1 ? "video" : "videos"} from the library?`,
+      )
+    ) {
+      return;
+    }
+    setDeleting({ ids, batch });
+    setError(null);
     try {
-      const res = await fetch(
-        `/api/library/videos?id=${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      );
+      const res = await fetch("/api/library/videos", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...ids] }),
+      });
       const data = await res.json();
       if (!res.ok) {
         setError(data?.error ?? `Request failed (${res.status})`);
@@ -696,26 +743,24 @@ export default function Home() {
       }
       setResult((prev) => {
         if (!prev) return prev;
-        const hadVideo = prev.videos.some((v) => v.id === id);
-        const hadNotFound = prev.notFound.includes(id);
-        if (!hadVideo && !hadNotFound) return prev;
+        const videos = prev.videos.filter((v) => !ids.has(v.id));
+        const notFound = prev.notFound.filter((id) => !ids.has(id));
+        const removed =
+          prev.videos.length -
+          videos.length +
+          (prev.notFound.length - notFound.length);
         return {
           ...prev,
-          videos: prev.videos.filter((v) => v.id !== id),
-          notFound: prev.notFound.filter((n) => n !== id),
-          uniqueIds: Math.max(0, prev.uniqueIds - 1),
+          videos,
+          notFound,
+          uniqueIds: Math.max(0, prev.uniqueIds - removed),
         };
       });
-      setSelected((prev) => {
-        if (!prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+      setSelected((prev) => new Set([...prev].filter((id) => !ids.has(id))));
     } catch {
       setError("Something went wrong. Check your connection and try again.");
     } finally {
-      setDeletingVideoId(null);
+      setDeleting(null);
     }
   }
 
@@ -757,7 +802,9 @@ export default function Home() {
   }
 
   async function requestBatchDownload(mode: "video-best" | "audio-best") {
-    if (selected.size === 0 || batchLoading) return;
+    if (selected.size === 0 || batchLoading || deleting || loadingRef.current) {
+      return;
+    }
     setBatchLoading(true);
     try {
       const res = await fetch("/api/downloads", {
@@ -816,143 +863,135 @@ export default function Home() {
     }
   }
 
-  async function loadCsv(
-    csv: string,
-    name: string,
-    opts: { persist?: boolean; silent?: boolean } = {},
-  ) {
-    const { persist = true, silent = false } = opts;
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    if (!silent) {
-      setError(null);
-      setResult(null);
-      setFilters(DEFAULT_FILTERS);
-      setSelected(new Set());
-    }
-
-    try {
-      const res = await fetch("/api/metadata", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (!silent) setError(data?.error ?? `Request failed (${res.status})`);
-      } else {
-        setResult(data as ApiResult);
-        if (persist) {
-          setPage(1);
-          try {
-            await fetch("/api/library", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name, csv }),
-            });
-          } catch {
-            // persist failure — non-fatal
-          }
-        }
-      }
-    } catch {
-      if (!silent)
-        setError("Something went wrong. Check your connection and try again.");
-    } finally {
-      setLoading(false);
-      loadingRef.current = false;
-    }
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const files = Array.from(fileRef.current?.files ?? []);
+    if (loadingRef.current || deleting) return;
     if (files.length === 0) {
       setError("Choose a CSV file first");
       return;
     }
-    if (files.length === 1) {
-      const csv = await files[0].text();
-      await loadCsv(csv, files[0].name);
-      return;
-    }
 
-    // Multiple Takeout CSVs: server merges them into the library format,
-    // then the merged CSV goes through the normal load flow.
+    loadingRef.current = true;
+    setImportPhase(files.length === 1 ? "read" : "merge");
+    setError(null);
     setMergeNote(null);
-    const body = new FormData();
-    files.forEach((file) => body.append("files", file));
     try {
-      const res = await fetch("/api/library/merge", { method: "POST", body });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error ?? `Request failed (${res.status})`);
-        return;
+      let csv: string;
+      let name: string;
+      let note: string | null = null;
+      if (files.length === 1) {
+        csv = await files[0].text();
+        name = files[0].name;
+      } else {
+        const body = new FormData();
+        files.forEach((file) => body.append("files", file));
+        const response = await fetch("/api/library/merge", {
+          method: "POST",
+          body,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error ?? "Could not merge the CSV files.");
+        }
+        csv = data.csv;
+        name = data.name;
+        const stats = data.stats;
+        note = `Merged ${stats.files} files — ${stats.uniqueVideos} videos, ${stats.duplicates} duplicates, ${stats.invalid} skipped`;
       }
-      const s = data.stats;
-      setMergeNote(
-        `Merged ${s.files} files — ${s.uniqueVideos} videos, ${s.duplicates} duplicates, ${s.invalid} skipped`,
+
+      setImportPhase("metadata");
+      const nextResult = await fetchLibraryMetadata(csv);
+      setImportPhase("save");
+      await saveLibraryCsv(csv, name);
+      setResult(nextResult);
+      setPage(1);
+      setFilters(DEFAULT_FILTERS);
+      setSelected(new Set());
+      setFileName(name);
+      setFiles([]);
+      setMergeNote(note);
+    } catch (error) {
+      setError(
+        error instanceof Error && !(error instanceof TypeError)
+          ? error.message
+          : "Could not import the CSV files. Try again.",
       );
-      await loadCsv(data.csv, data.name);
-    } catch {
-      setError("Something went wrong. Check your connection and try again.");
+    } finally {
+      loadingRef.current = false;
+      setImportPhase(null);
     }
   }
 
-  function clearSaved() {
-    fetch("/api/library", { method: "DELETE" }).catch(() => {});
-    setResult(null);
-    setPage(1);
-    setFileName(null);
-    setMergeNote(null);
-    setFilters(DEFAULT_FILTERS);
+  async function clearSaved() {
+    if (loadingRef.current || deleting) return;
+    loadingRef.current = true;
+    setImportPhase("reset");
     setError(null);
-    setSelected(new Set());
-    if (fileRef.current) fileRef.current.value = "";
+    try {
+      const response = await fetch("/api/library", { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      setResult(null);
+      setPage(1);
+      setFileName(null);
+      setFiles([]);
+      setMergeNote(null);
+      setFilters(DEFAULT_FILTERS);
+      setSelected(new Set());
+    } catch {
+      setError("Could not clear the saved library. Try again.");
+    } finally {
+      loadingRef.current = false;
+      setImportPhase(null);
+    }
   }
 
   useEffect(() => {
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      // Server-side library (SQLite) — shared across browsers and ports.
       try {
-        const res = await fetch("/api/library");
-        const data = await res.json();
-        if (data.library?.csv) {
-          const { name, csv } = data.library;
-          setFileName(name ?? "saved library");
-          loadCsv(csv, name, { persist: false, silent: true });
+        const response = await fetch("/api/library");
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        let library = data.library;
+        const legacy = !library?.csv;
+        if (legacy) {
+          // Migrate the legacy copy only after the server confirms the save.
+          const raw = localStorage.getItem(STORAGE_KEY);
+          library = raw ? JSON.parse(raw) : null;
+        }
+        if (
+          cancelled ||
+          typeof library?.csv !== "string" ||
+          !library.csv.trim()
+        ) {
           return;
         }
-      } catch {
-        return;
-      }
 
-      // One-time migration from localStorage to the server DB.
-      let raw: string | null = null;
-      try {
-        raw = localStorage.getItem(STORAGE_KEY);
-      } catch {
-        return;
-      }
-      if (!raw) return;
-      try {
-        const { name, csv } = JSON.parse(raw);
-        if (typeof csv === "string" && csv.trim()) {
-          setFileName(name ?? "saved upload");
-          await fetch("/api/library", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, csv }),
-          }).catch(() => {});
+        setImportPhase("metadata");
+        const nextResult = await fetchLibraryMetadata(library.csv);
+        if (cancelled) return;
+        const name = library.name ?? "saved library";
+        if (legacy) {
+          setImportPhase("save");
+          await saveLibraryCsv(library.csv, name);
+          if (cancelled) return;
           localStorage.removeItem(STORAGE_KEY);
-          loadCsv(csv, name, { persist: false, silent: true });
         }
+        setResult(nextResult);
+        setFileName(name);
       } catch {
-        // corrupt saved data — ignore
+        if (!cancelled) setError("Could not load the saved library.");
+      } finally {
+        if (!cancelled) {
+          loadingRef.current = false;
+          setImportPhase(null);
+        }
       }
     }, 0);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -991,29 +1030,33 @@ export default function Home() {
   }, [fontScale]);
 
   useEffect(() => {
-    // Mirror the page number into the URL so pagination survives a refresh.
+    // Keep pagination in the URL so it survives a refresh.
     // Only written once data is loaded so an empty app doesn't grow a noisy
     // query string.
     if (!result) return;
     const params = new URLSearchParams(window.location.search);
     params.set(PAGE_URL_PARAM, String(currentPage));
-    params.delete("pageSize");
-    window.history.replaceState(null, "", `?${params.toString()}`);
-  }, [result, currentPage]);
+    params.set(PAGE_SIZE_URL_PARAM, String(pageSize));
+    window.history.replaceState(
+      null,
+      "",
+      `?${params.toString()}${window.location.hash}`,
+    );
+  }, [result, currentPage, pageSize]);
 
   function changeFontScale(delta: number) {
     setFontScale((scale) => clampFontScale(scale + delta));
   }
 
   return (
-    <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] items-start gap-2 p-2 lg:h-dvh lg:grid-cols-[clamp(16rem,20vw,20rem)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+    <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] items-start gap-3 p-3 lg:h-dvh lg:grid-cols-[clamp(17rem,24vw,21rem)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
       <aside
         aria-label="Library tools"
-        className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto lg:scrollbar-thin lg:scrollbar-gutter-stable"
+        className="flex min-w-0 flex-col divide-y divide-sidebar-border/35 rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xs lg:max-h-full lg:overflow-y-auto lg:scrollbar-thin lg:scrollbar-gutter-stable"
       >
-        <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md border border-brand/35 bg-brand/10 text-brand">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground">
               <Clapperboard aria-hidden="true" className="size-4" />
             </span>
             <h1 className="text-lg leading-tight font-semibold tracking-tight">
@@ -1021,64 +1064,80 @@ export default function Home() {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              title="Decrease font size"
-              aria-label="Decrease font size"
-              onClick={() => changeFontScale(-FONT_SCALE_STEP)}
-              disabled={fontScale <= FONT_SCALE_MIN}
-            >
-              <AArrowDown className="size-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              title="Reset font size"
-              aria-label="Reset font size"
-              onClick={() => setFontScale(FONT_SCALE_DEFAULT)}
-              disabled={fontScale === FONT_SCALE_DEFAULT}
-            >
-              <RotateCcw className="size-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              title="Increase font size"
-              aria-label="Increase font size"
-              onClick={() => changeFontScale(FONT_SCALE_STEP)}
-              disabled={fontScale >= FONT_SCALE_MAX}
-            >
-              <AArrowUp className="size-3.5" />
-            </Button>
+            <TooltipHint content="Decrease font size" side="bottom">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Decrease font size"
+                className="aria-disabled:opacity-50"
+                onClick={() => changeFontScale(-FONT_SCALE_STEP)}
+                disabled={fontScale <= FONT_SCALE_MIN}
+                focusableWhenDisabled
+              >
+                <AArrowDown className="size-3.5" />
+              </Button>
+            </TooltipHint>
+            <TooltipHint content="Reset font size" side="bottom">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Reset font size"
+                className="aria-disabled:opacity-50"
+                onClick={() => setFontScale(FONT_SCALE_DEFAULT)}
+                disabled={fontScale === FONT_SCALE_DEFAULT}
+                focusableWhenDisabled
+              >
+                <RotateCcw className="size-3.5" />
+              </Button>
+            </TooltipHint>
+            <TooltipHint content="Increase font size" side="bottom">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Increase font size"
+                className="aria-disabled:opacity-50"
+                onClick={() => changeFontScale(FONT_SCALE_STEP)}
+                disabled={fontScale >= FONT_SCALE_MAX}
+                focusableWhenDisabled
+              >
+                <AArrowUp className="size-3.5" />
+              </Button>
+            </TooltipHint>
+            <ThemeToggle />
           </div>
         </header>
 
         {result && (
-          <section
-            aria-label="Library controls"
-            className="grid gap-1.5 px-3 py-2"
-          >
+          <section aria-label="Library controls" className="px-4 py-3">
             <dl
               aria-label="Library totals"
-              className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-x-1.5 gap-y-1 text-xs text-muted"
+              className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-x-2 gap-y-2 text-xs text-muted-foreground"
             >
               <div className="flex flex-col">
                 <dt>Videos loaded</dt>
-                <dd className="order-first text-base font-semibold tabular-nums text-brand">
+                <dd className="order-first text-base font-semibold tabular-nums text-primary">
                   {result.videos.length.toLocaleString()}
                 </dd>
               </div>
               <div className="flex flex-col">
-                <dt title="Unique video IDs in the CSV">CSV IDs</dt>
-                <dd className="order-first text-base font-semibold tabular-nums text-ink">
+                <dt>
+                  <TooltipHint content="Unique video IDs in the CSV">
+                    <span
+                      className="rounded-sm focus-visible:outline-2"
+                      tabIndex={0}
+                    >
+                      CSV IDs
+                    </span>
+                  </TooltipHint>
+                </dt>
+                <dd className="order-first text-base font-semibold tabular-nums text-foreground">
                   {result.uniqueIds.toLocaleString()}
                 </dd>
               </div>
               {result.notFound.length > 0 && (
                 <div className="flex flex-col">
                   <dt>Not found</dt>
-                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">
+                  <dd className="order-first text-base font-semibold tabular-nums text-foreground">
                     {result.notFound.length.toLocaleString()}
                   </dd>
                 </div>
@@ -1086,45 +1145,66 @@ export default function Home() {
               {result.invalid.length > 0 && (
                 <div className="flex flex-col">
                   <dt>Invalid IDs</dt>
-                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">
+                  <dd className="order-first text-base font-semibold tabular-nums text-foreground">
                     {result.invalid.length.toLocaleString()}
                   </dd>
                 </div>
               )}
             </dl>
-            <p className="text-xs text-muted" role="status">
-              {totalItems === 0 ? (
-                "No matching videos"
-              ) : (
-                <>
-                  Showing{" "}
-                  <span className="font-semibold tabular-nums text-ink">
-                    {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString()}–
-                    {Math.min(
-                      currentPage * PAGE_SIZE,
-                      totalItems,
-                    ).toLocaleString()}
-                  </span>{" "}
-                  of {totalItems.toLocaleString()}
-                </>
-              )}
-            </p>
+          </section>
+        )}
+
+        {result && (
+          <nav
+            aria-label="Library pagination"
+            className="grid gap-2.5 px-4 py-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
+              <p className="text-muted-foreground" role="status">
+                {totalItems === 0 ? (
+                  "No matching videos"
+                ) : (
+                  <>
+                    Showing{" "}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {((currentPage - 1) * pageSize + 1).toLocaleString()}–
+                      {Math.min(
+                        currentPage * pageSize,
+                        totalItems,
+                      ).toLocaleString()}
+                    </span>{" "}
+                    of {totalItems.toLocaleString()}
+                  </>
+                )}
+              </p>
+              <div className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
+                <span>Rows per page</span>
+                <OptionSelect
+                  label="Rows per page"
+                  options={PAGE_SIZE_OPTIONS}
+                  value={pageSize}
+                  onValueChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                  className="min-w-16 text-foreground tabular-nums"
+                />
+              </div>
+            </div>
             {pageCount > 1 && (
-              <nav
-                aria-label="Library pagination"
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5"
-              >
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                 <Button
                   size="sm"
                   variant="outline"
+                  className="justify-self-start"
                   onClick={() => setPage(currentPage - 1)}
                   disabled={currentPage <= 1}
                 >
                   Prev
                 </Button>
-                <span className="text-center text-xs tabular-nums text-muted">
+                <span className="text-center text-xs tabular-nums text-muted-foreground">
                   Page{" "}
-                  <strong className="font-semibold text-ink">
+                  <strong className="font-semibold text-foreground">
                     {currentPage.toLocaleString()}
                   </strong>{" "}
                   of {pageCount.toLocaleString()}
@@ -1132,70 +1212,57 @@ export default function Home() {
                 <Button
                   size="sm"
                   variant="outline"
+                  className="justify-self-end"
                   onClick={() => setPage(currentPage + 1)}
                   disabled={currentPage >= pageCount}
                 >
                   Next
                 </Button>
-              </nav>
+              </div>
             )}
-          </section>
+          </nav>
         )}
 
         {result && (
           <section
             aria-label="Search and filters"
-            className="grid min-w-0 gap-1.5 px-3 py-2"
+            className="grid min-w-0 gap-2 px-4 py-3"
           >
             <label className="relative block min-w-0">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="search"
                 aria-label="Search library"
                 placeholder="Search titles, channels, artists…"
                 value={filters.query}
                 onChange={(e) => setFilter("query", e.target.value)}
-                className="h-9 w-full rounded-lg border border-control bg-recessed pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand"
+                className="h-10 w-full rounded-lg border border-input bg-muted/60 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary"
               />
             </label>
             <details className="group">
-              <summary className="flex h-8 w-full cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-secondary group-open:bg-raised hover:bg-raised [&::-webkit-details-marker]:hidden">
-                <ListFilter className="size-3.5 text-brand" />
+              <summary className="flex h-9 w-full cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-foreground group-open:bg-muted hover:bg-muted [&::-webkit-details-marker]:hidden">
+                <ListFilter className="size-3.5 text-primary" />
                 Filters
                 {isFiltered() && (
-                  <span className="rounded-full bg-brand/15 px-1.5 text-brand">
+                  <span className="rounded-full bg-primary/15 px-1.5 text-primary">
                     active
                   </span>
                 )}
                 <ChevronDown className="ml-auto size-3.5 transition-transform group-open:rotate-180" />
               </summary>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                <select
-                  aria-label="Channel"
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <ChannelFilter
+                  options={channelOptions}
                   value={filters.channel}
-                  onChange={(e) => setFilter("channel", e.target.value)}
-                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
-                >
-                  <option value="all">All channels</option>
-                  {channels.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Duration"
+                  onValueChange={(value) => setFilter("channel", value)}
+                />
+                <OptionSelect
+                  label="Duration"
+                  options={DURATION_OPTIONS}
                   value={filters.duration}
-                  onChange={(e) =>
-                    setFilter("duration", e.target.value as Filters["duration"])
-                  }
-                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
-                >
-                  <option value="all">Any duration</option>
-                  <option value="short">&lt; 5 min</option>
-                  <option value="medium">5 – 20 min</option>
-                  <option value="long">&gt; 20 min</option>
-                </select>
+                  onValueChange={(value) => setFilter("duration", value)}
+                  className="w-full"
+                />
                 <input
                   type="number"
                   aria-label="Minimum views"
@@ -1203,37 +1270,32 @@ export default function Home() {
                   placeholder="Min views"
                   value={filters.minViews}
                   onChange={(e) => setFilter("minViews", e.target.value)}
-                  className="no-spinner h-8 w-full rounded-lg border border-control bg-recessed px-2 text-xs text-ink placeholder:text-muted focus:border-brand"
+                  className="no-spinner h-8 w-full rounded-lg border border-input bg-muted/60 px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary"
                 />
-                <select
-                  aria-label="Availability"
+                <OptionSelect
+                  label="Availability"
+                  options={AVAILABILITY_OPTIONS}
                   value={filters.status}
-                  onChange={(e) =>
-                    setFilter("status", e.target.value as Filters["status"])
-                  }
-                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
-                >
-                  <option value="all">All status</option>
-                  <option value="found">Found only</option>
-                  <option value="notFound">Not found only</option>
-                </select>
-                <label className="flex min-h-7 items-center gap-1 text-xs text-muted">
+                  onValueChange={(value) => setFilter("status", value)}
+                  className="w-full"
+                />
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={filters.musicOnly}
                     onChange={(e) => setFilter("musicOnly", e.target.checked)}
-                    className="size-3.5 accent-brand"
+                    className="size-3.5 accent-primary"
                   />
                   Music only
                 </label>
-                <label className="flex min-h-7 items-center gap-1 text-xs text-muted">
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={filters.downloadedOnly}
                     onChange={(e) =>
                       setFilter("downloadedOnly", e.target.checked)
                     }
-                    className="size-3.5 accent-brand"
+                    className="size-3.5 accent-primary"
                   />
                   <span>Downloaded ({downloadedIds.size})</span>
                 </label>
@@ -1255,36 +1317,50 @@ export default function Home() {
           </section>
         )}
 
-        <form onSubmit={handleSubmit} className="grid gap-1.5 px-3 py-2">
-          <div>
-            <h2 className="text-sm font-semibold text-ink">Load a library</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              One video ID per row or multiple Takeout CSVs
-            </p>
+        <form onSubmit={handleSubmit} className="grid gap-2.5 px-4 py-3">
+          <div className="grid gap-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              Load a library
+            </h2>
+            <div
+              id="library-upload-help"
+              className="grid gap-2 rounded-lg border border-sidebar-border/60 bg-muted/55 px-3 py-2.5 text-xs leading-relaxed wrap-anywhere text-muted-foreground"
+            >
+              <p>
+                <strong className="font-medium text-foreground">
+                  Single CSV.
+                </strong>{" "}
+                Use a <code>Video ID</code>, <code>VideoId</code>, or{" "}
+                <code>video_id</code> header and one 11-character YouTube ID per
+                row.
+              </p>
+              <p>
+                <strong className="font-medium text-foreground">
+                  Google Takeout.
+                </strong>{" "}
+                Extract the archive and select the playlist CSVs together, such
+                as <code>Fav videos.csv</code> or <code>*-videos.csv</code>.
+                Include <code>music library songs.csv</code> if available.
+              </p>
+            </div>
           </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="Library CSV files"
-            multiple
-            onChange={(e) => {
-              const list = e.target.files;
-              setFileName(
-                list && list.length > 1
-                  ? `${list.length} files selected`
-                  : (list?.[0]?.name ?? null),
-              );
+          <CsvFilePicker
+            files={files}
+            disabled={loading}
+            onFilesChange={(nextFiles) => {
+              setFiles(nextFiles);
               setMergeNote(null);
             }}
-            className="block w-full min-w-0 cursor-pointer rounded-lg border border-dashed border-control bg-recessed p-1 text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-raised file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink hover:border-brand/70 hover:file:text-brand"
+            onFileReject={(file, message) =>
+              setError(`${file.name} — ${message}`)
+            }
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" size="sm" disabled={loading}>
+            <Button type="submit" size="sm" disabled={loading || !!deleting}>
               {loading ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
-                  Fetching…
+                  Working…
                 </>
               ) : (
                 "Fetch metadata"
@@ -1295,101 +1371,67 @@ export default function Home() {
               size="sm"
               variant="ghost"
               onClick={clearSaved}
-              disabled={loading}
+              disabled={loading || !!deleting}
             >
               Reset
             </Button>
           </div>
+          <div
+            role="status"
+            className={
+              importPhase ? "text-xs text-muted-foreground" : "sr-only"
+            }
+          >
+            {importPhase && IMPORT_STATUS[importPhase]}
+          </div>
           {fileName && (
-            <p className="text-xs break-words text-muted">Loaded: {fileName}</p>
+            <p className="text-xs break-words text-muted-foreground">
+              Loaded: {fileName}
+            </p>
           )}
           {mergeNote && (
-            <p className="text-xs break-words text-emerald-300/90">
-              {mergeNote}
-            </p>
+            <p className="text-xs break-words text-success">{mergeNote}</p>
           )}
         </form>
 
         {error && (
           <p
-            className="bg-rose-400/10 px-3 py-2 text-sm text-rose-200"
+            className="bg-destructive/10 px-4 py-3 text-sm text-destructive"
             role="alert"
           >
             {error}
           </p>
         )}
 
-        {result && selected.size > 0 && (
-          <section
-            aria-label="Batch downloads"
-            className="flex flex-wrap items-center gap-1.5 px-3 py-2"
-          >
-            <span className="w-full text-xs font-semibold text-brand">
-              {selected.size} selected
-            </span>
-            <Button
-              size="sm"
-              onClick={() => requestBatchDownload("video-best")}
-              disabled={batchLoading}
-            >
-              {batchLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Video className="size-3.5" />
-              )}
-              {batchLoading ? "Starting…" : "Download best video"}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => requestBatchDownload("audio-best")}
-              disabled={batchLoading}
-            >
-              {batchLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Music className="size-3.5" />
-              )}
-              {batchLoading ? "Starting…" : "Download best audio"}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setSelected(new Set())}
-              disabled={batchLoading}
-            >
-              Clear
-            </Button>
-          </section>
-        )}
         {(downloadedCount > 0 || zipMeta || zipNote) && (
           <section
             aria-label="Download archive"
-            className="grid gap-1.5 px-3 py-2"
+            className="grid gap-2 px-4 py-3"
           >
             {downloadedCount > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="justify-self-start"
-                onClick={zipAllDownloads}
-                disabled={zipLoading}
-                title="Zip all downloaded files and save the archive via your browser"
-              >
-                {zipLoading ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Archive className="size-3.5" />
-                )}
-                {zipLoading
-                  ? "Zipping…"
-                  : `Zip all (${downloadedCount.toLocaleString()})`}
-              </Button>
+              <TooltipHint content="Zip all downloaded files and save the archive via your browser">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={zipAllDownloads}
+                  disabled={zipLoading}
+                >
+                  {zipLoading ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Archive className="size-3.5" />
+                  )}
+                  {zipLoading
+                    ? "Zipping…"
+                    : `Zip all (${downloadedCount.toLocaleString()})`}
+                </Button>
+              </TooltipHint>
             )}
             {zipMeta && (
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted-foreground">
                 Last export{" "}
-                <span className="font-semibold tabular-nums text-ink">
+                <span className="font-semibold tabular-nums text-foreground">
                   {zipMeta.count.toLocaleString()} file
                   {zipMeta.count === 1 ? "" : "s"} ·{" "}
                   {zipMeta.sizeBytes >= 1e9
@@ -1404,64 +1446,64 @@ export default function Home() {
                 </span>
               </p>
             )}
-            {zipNote && (
-              <p className="text-xs text-emerald-300/90">{zipNote}</p>
-            )}
+            {zipNote && <p className="text-xs text-success">{zipNote}</p>}
           </section>
         )}
       </aside>
 
       <main className="flex min-w-0 flex-col lg:max-h-full">
-        {loading && !result && (
-          <div className="overflow-auto rounded-xl border border-divider bg-surface scrollbar-thin lg:min-h-0 lg:scrollbar-gutter-stable">
+        {importPhase === "metadata" && !result && (
+          <div className="overflow-auto rounded-xl border border-border bg-card text-card-foreground shadow-xs scrollbar-thin lg:min-h-0 lg:scrollbar-gutter-stable">
             <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
-              <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
+              <thead className="sticky top-0 z-10 border-b border-border bg-muted text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="w-8 px-2 py-1">
+                  <th className="w-10 px-3 py-2.5">
                     <span className="sr-only">Select</span>
                   </th>
-                  <th className="w-full px-2 py-1.5 font-medium">Video</th>
-                  <th className="hidden px-2 py-1 font-medium lg:table-cell">
+                  <th className="w-full px-3 py-2.5 font-medium">Video</th>
+                  <th className="hidden px-3 py-2.5 font-medium lg:table-cell">
                     Channel
                   </th>
-                  <th className="px-2 py-1 font-medium">Duration</th>
-                  <th className="px-2 py-1 font-medium">Views</th>
-                  <th className="hidden px-2 py-1 font-medium xl:table-cell">
+                  <th className="px-3 py-2.5 font-medium">Duration</th>
+                  <th className="px-3 py-2.5 font-medium">Views</th>
+                  <th className="hidden px-3 py-2.5 font-medium xl:table-cell">
                     Published
                   </th>
-                  <th className="px-2 py-1 font-medium">YouTube</th>
-                  <th className="px-2 py-1 font-medium">Download</th>
+                  <th className="px-3 py-2.5">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                  <th className="px-3 py-2.5 font-medium">Download</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-divider">
-                {Array.from({ length: PAGE_SIZE }, (_, i) => (
+              <tbody className="divide-y divide-border/60">
+                {Array.from({ length: DEFAULT_PAGE_SIZE }, (_, i) => (
                   <tr key={i}>
-                    <td className="px-2 py-1">
-                      <div className="size-3.5 animate-pulse rounded bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="size-4 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="h-8 w-14 shrink-0 animate-pulse rounded bg-raised" />
-                        <div className="h-3 w-2/5 animate-pulse rounded bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-3">
+                        <div className="aspect-video w-16 shrink-0 animate-pulse rounded-md bg-muted sm:w-20" />
+                        <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
                       </div>
                     </td>
-                    <td className="hidden px-2 py-1 lg:table-cell">
-                      <div className="h-3 w-24 animate-pulse rounded bg-raised" />
+                    <td className="hidden px-3 py-2 lg:table-cell">
+                      <div className="h-3 w-24 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="px-2 py-1">
-                      <div className="h-3 w-12 animate-pulse rounded bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="h-3 w-12 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="px-2 py-1">
-                      <div className="h-3 w-10 animate-pulse rounded bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="h-3 w-10 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="hidden px-2 py-1 xl:table-cell">
-                      <div className="h-3 w-20 animate-pulse rounded bg-raised" />
+                    <td className="hidden px-3 py-2 xl:table-cell">
+                      <div className="h-3 w-20 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="px-2 py-1">
-                      <div className="size-4 animate-pulse rounded bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="size-4 animate-pulse rounded bg-muted" />
                     </td>
-                    <td className="px-2 py-1">
-                      <div className="h-7 w-24 animate-pulse rounded-lg bg-raised" />
+                    <td className="px-3 py-2">
+                      <div className="h-7 w-24 animate-pulse rounded-lg bg-muted" />
                     </td>
                   </tr>
                 ))}
@@ -1472,38 +1514,41 @@ export default function Home() {
 
         {result && (
           <div
+            ref={resultsRef}
             role="region"
             aria-label="Library results"
             tabIndex={0}
-            className="overflow-auto rounded-xl border border-divider bg-surface scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0 lg:scrollbar-gutter-stable"
+            className="overflow-auto rounded-xl border border-border bg-card text-card-foreground shadow-xs scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-0 lg:scrollbar-gutter-stable"
           >
             <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
-              <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
+              <thead className="sticky top-0 z-10 border-b border-border bg-muted text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="w-8 px-2 py-1">
+                  <th className="w-10 px-3 py-2.5">
                     <input
                       ref={headerCheckboxRef}
                       type="checkbox"
                       checked={allSelected}
                       onChange={toggleSelectAll}
                       aria-label="Select all videos on this page"
-                      className="size-3.5 accent-brand"
+                      className="block size-4 accent-primary"
                     />
                   </th>
-                  <th className="w-full px-2 py-1.5 font-medium">Video</th>
-                  <th className="hidden px-2 py-1 font-medium lg:table-cell">
+                  <th className="w-full px-3 py-2.5 font-medium">Video</th>
+                  <th className="hidden px-3 py-2.5 font-medium lg:table-cell">
                     Channel
                   </th>
-                  <th className="px-2 py-1 font-medium">Duration</th>
-                  <th className="px-2 py-1 font-medium">Views</th>
-                  <th className="hidden px-2 py-1 font-medium xl:table-cell">
+                  <th className="px-3 py-2.5 font-medium">Duration</th>
+                  <th className="px-3 py-2.5 font-medium">Views</th>
+                  <th className="hidden px-3 py-2.5 font-medium xl:table-cell">
                     Published
                   </th>
-                  <th className="px-2 py-1 font-medium">YouTube</th>
-                  <th className="px-2 py-1 font-medium">Download</th>
+                  <th className="px-3 py-2.5">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                  <th className="px-3 py-2.5 font-medium">Download</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-divider">
+              <tbody className="divide-y divide-border/60">
                 {pageVideos.map((v) => {
                   const entries = registry[v.id] ?? {};
                   const allEntries = Object.values(entries);
@@ -1527,172 +1572,205 @@ export default function Home() {
                     <Fragment key={v.id}>
                       <tr
                         className={
-                          isExpanded ? "bg-raised" : "hover:bg-raised/55"
+                          isExpanded ? "bg-muted" : "hover:bg-muted/55"
                         }
                       >
-                        <td className="px-2 py-1">
+                        <td className="px-3 py-2">
                           <input
                             type="checkbox"
                             checked={selected.has(v.id)}
                             onChange={() => toggleSelect(v.id)}
                             aria-label={`Select ${v.title}`}
-                            className="size-3.5 accent-brand"
+                            className="block size-4 accent-primary"
                           />
                         </td>
-                        <td className="max-w-0 px-2 py-1">
-                          <a
-                            href={v.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="group flex items-center gap-2"
+                        <td className="max-w-0 px-3 py-2">
+                          <div
+                            className={
+                              v.thumbnail
+                                ? "relative flex min-h-9 flex-col justify-center pl-19 sm:min-h-12 sm:pl-23"
+                                : undefined
+                            }
                           >
-                            {v.thumbnail && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={v.thumbnail}
-                                alt=""
-                                className="h-7 w-12 shrink-0 rounded object-cover"
-                              />
-                            )}
-                            <span
-                              className="min-w-0 truncate font-medium text-ink group-hover:underline"
-                              title={v.title}
-                            >
-                              {v.title}
-                              {v.artist && (
-                                <span className="ml-2 text-xs font-normal text-muted">
-                                  {v.artist}
-                                  {v.album ? ` — ${v.album}` : ""}
+                            <TooltipHint content={v.title}>
+                              <a
+                                href={v.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="group block"
+                              >
+                                {v.thumbnail && (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={v.thumbnail}
+                                    alt=""
+                                    className="absolute top-1/2 left-0 aspect-video w-16 -translate-y-1/2 rounded-md object-cover sm:w-20"
+                                  />
+                                )}
+                                <span className="block truncate font-medium text-foreground group-hover:underline">
+                                  {v.title}
                                 </span>
-                              )}
-                            </span>
-                          </a>
-                          {allEntries.length > 0 && (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              {doneEntries.map((e) => (
-                                <span
-                                  key={e.formatKey}
-                                  title={e.file}
-                                  className="inline-flex items-center gap-1 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300"
-                                >
-                                  <Check className="size-2.5" />
-                                  {e.label}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPlaying(
-                                        playing?.videoId === v.id &&
-                                          playing.formatKey === e.formatKey
-                                          ? null
-                                          : {
-                                              videoId: v.id,
-                                              formatKey: e.formatKey,
-                                            },
-                                      )
-                                    }
-                                    title="Play"
-                                    aria-label={`Play ${e.label}`}
-                                    className="text-emerald-300 hover:text-emerald-100"
-                                  >
-                                    <Play className="size-2.5" />
-                                  </button>
-                                  {e.mode && (
-                                    <button
-                                      type="button"
-                                      onClick={() => redownloadEntry(v.id, e)}
-                                      disabled={
-                                        removingKey === `${v.id}:${e.formatKey}`
-                                      }
-                                      title="Redownload"
-                                      aria-label={`Redownload ${e.label}`}
-                                      className="text-emerald-300 hover:text-emerald-100 disabled:opacity-50"
-                                    >
-                                      {removingKey ===
-                                      `${v.id}:${e.formatKey}` ? (
-                                        <Loader2 className="size-2.5 animate-spin" />
-                                      ) : (
-                                        <RotateCcw className="size-2.5" />
-                                      )}
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      removeDownloadEntry(v.id, e.formatKey)
-                                    }
-                                    disabled={
-                                      removingKey === `${v.id}:${e.formatKey}`
-                                    }
-                                    title="Delete"
-                                    aria-label={`Delete ${e.label}`}
-                                    className="text-emerald-300 hover:text-rose-300 disabled:opacity-50"
-                                  >
-                                    {removingKey ===
-                                    `${v.id}:${e.formatKey}` ? (
-                                      <Loader2 className="size-2.5 animate-spin" />
-                                    ) : (
-                                      <Trash2 className="size-2.5" />
-                                    )}
-                                  </button>
-                                </span>
-                              ))}
-                              {activeEntries.map((e) => (
-                                <span
-                                  key={e.formatKey}
-                                  className="inline-flex items-center gap-0.5 rounded bg-raised px-1.5 py-px text-[10px] text-muted"
-                                >
-                                  <Download className="size-2.5 animate-pulse" />
-                                  {e.label}
-                                </span>
-                              ))}
-                              {failedEntries.map((e) => {
-                                const key = `${v.id}:${e.formatKey}`;
-                                const removing = removingKey === key;
-                                return (
+                                {v.artist && (
+                                  <span className="block truncate text-xs text-muted-foreground">
+                                    {v.artist}
+                                    {v.album ? ` — ${v.album}` : ""}
+                                  </span>
+                                )}
+                              </a>
+                            </TooltipHint>
+                            {allEntries.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                {doneEntries.map((e) => (
                                   <span
                                     key={e.formatKey}
-                                    title={e.error}
-                                    className="inline-flex items-center gap-0.5 rounded bg-rose-400/10 px-1.5 py-px text-[10px] text-rose-300"
+                                    className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-0.5 text-xs text-success"
                                   >
-                                    <RotateCw className="size-2.5" />
-                                    {e.label}
-                                    {e.mode && (
+                                    <TooltipHint content={e.file}>
+                                      <span
+                                        className="inline-flex items-center gap-1 rounded-sm focus-visible:outline-2"
+                                        tabIndex={e.file ? 0 : undefined}
+                                      >
+                                        <Check className="size-2.5" />
+                                        {e.label}
+                                      </span>
+                                    </TooltipHint>
+                                    <TooltipHint content="Play">
                                       <button
                                         type="button"
-                                        onClick={() => redownloadEntry(v.id, e)}
-                                        disabled={removing}
-                                        title="Retry"
-                                        aria-label={`Retry ${e.label}`}
-                                        className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
+                                        onClick={() =>
+                                          setPlaying(
+                                            playing?.videoId === v.id &&
+                                              playing.formatKey === e.formatKey
+                                              ? null
+                                              : {
+                                                  videoId: v.id,
+                                                  formatKey: e.formatKey,
+                                                },
+                                          )
+                                        }
+                                        aria-label={`Play ${e.label}`}
+                                        className="text-success hover:text-success/80"
                                       >
-                                        {removing ? (
+                                        <Play className="size-2.5" />
+                                      </button>
+                                    </TooltipHint>
+                                    {e.mode && (
+                                      <TooltipHint content="Redownload">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            redownloadEntry(v.id, e)
+                                          }
+                                          disabled={
+                                            removingKey ===
+                                            `${v.id}:${e.formatKey}`
+                                          }
+                                          aria-label={`Redownload ${e.label}`}
+                                          className="text-success hover:text-success/80 disabled:opacity-50"
+                                        >
+                                          {removingKey ===
+                                          `${v.id}:${e.formatKey}` ? (
+                                            <Loader2 className="size-2.5 animate-spin" />
+                                          ) : (
+                                            <RotateCcw className="size-2.5" />
+                                          )}
+                                        </button>
+                                      </TooltipHint>
+                                    )}
+                                    <TooltipHint content="Delete">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          removeDownloadEntry(v.id, e.formatKey)
+                                        }
+                                        disabled={
+                                          removingKey ===
+                                          `${v.id}:${e.formatKey}`
+                                        }
+                                        aria-label={`Delete ${e.label}`}
+                                        className="text-success hover:text-destructive disabled:opacity-50"
+                                      >
+                                        {removingKey ===
+                                        `${v.id}:${e.formatKey}` ? (
                                           <Loader2 className="size-2.5 animate-spin" />
                                         ) : (
-                                          <RotateCcw className="size-2.5" />
+                                          <Trash2 className="size-2.5" />
                                         )}
                                       </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        removeDownloadEntry(v.id, e.formatKey)
-                                      }
-                                      disabled={removing}
-                                      title="Delete"
-                                      aria-label={`Delete ${e.label}`}
-                                      className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
-                                    >
-                                      {removing ? (
-                                        <Loader2 className="size-2.5 animate-spin" />
-                                      ) : (
-                                        <Trash2 className="size-2.5" />
-                                      )}
-                                    </button>
+                                    </TooltipHint>
                                   </span>
-                                );
-                              })}
-                            </div>
-                          )}
+                                ))}
+                                {activeEntries.map((e) => (
+                                  <span
+                                    key={e.formatKey}
+                                    className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                                  >
+                                    <Download className="size-2.5 animate-pulse" />
+                                    {e.label}
+                                  </span>
+                                ))}
+                                {failedEntries.map((e) => {
+                                  const key = `${v.id}:${e.formatKey}`;
+                                  const removing = removingKey === key;
+                                  return (
+                                    <span
+                                      key={e.formatKey}
+                                      className="inline-flex items-center gap-1.5 rounded-md bg-destructive/10 px-2 py-0.5 text-xs text-destructive"
+                                    >
+                                      <TooltipHint content={e.error}>
+                                        <span
+                                          className="inline-flex items-center gap-0.5 rounded-sm focus-visible:outline-2"
+                                          tabIndex={e.error ? 0 : undefined}
+                                        >
+                                          <RotateCw className="size-2.5" />
+                                          {e.label}
+                                        </span>
+                                      </TooltipHint>
+                                      {e.mode && (
+                                        <TooltipHint content="Retry">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              redownloadEntry(v.id, e)
+                                            }
+                                            disabled={removing}
+                                            aria-label={`Retry ${e.label}`}
+                                            className="text-destructive hover:text-destructive/80 disabled:opacity-50"
+                                          >
+                                            {removing ? (
+                                              <Loader2 className="size-2.5 animate-spin" />
+                                            ) : (
+                                              <RotateCcw className="size-2.5" />
+                                            )}
+                                          </button>
+                                        </TooltipHint>
+                                      )}
+                                      <TooltipHint content="Delete">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            removeDownloadEntry(
+                                              v.id,
+                                              e.formatKey,
+                                            )
+                                          }
+                                          disabled={removing}
+                                          aria-label={`Delete ${e.label}`}
+                                          className="text-destructive hover:text-destructive/80 disabled:opacity-50"
+                                        >
+                                          {removing ? (
+                                            <Loader2 className="size-2.5 animate-spin" />
+                                          ) : (
+                                            <Trash2 className="size-2.5" />
+                                          )}
+                                        </button>
+                                      </TooltipHint>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
                           {playingEntry && (
                             <div className="mt-1.5 flex items-center gap-1.5">
                               {/\.(m4a|mp3|opus|ogg|weba)$/i.test(
@@ -1714,78 +1792,83 @@ export default function Home() {
                                   className="w-full max-w-md rounded-lg"
                                 />
                               )}
-                              <button
-                                type="button"
-                                onClick={() => setPlaying(null)}
-                                title="Close player"
-                                aria-label="Close player"
-                                className="text-muted hover:text-ink"
-                              >
-                                <X className="size-3.5" />
-                              </button>
+                              <TooltipHint content="Close player">
+                                <button
+                                  type="button"
+                                  onClick={() => setPlaying(null)}
+                                  aria-label="Close player"
+                                  className="text-muted-foreground hover:text-foreground"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </TooltipHint>
                             </div>
                           )}
                         </td>
-                        <td
-                          className="hidden px-2 py-1 max-w-32 truncate text-muted lg:table-cell"
-                          title={v.channel ?? undefined}
-                        >
-                          {v.channel || "-"}
+                        <td className="hidden max-w-32 px-3 py-2 text-muted-foreground lg:table-cell">
+                          <TooltipHint content={v.channel}>
+                            <span
+                              className="block truncate rounded-sm focus-visible:outline-2"
+                              tabIndex={v.channel ? 0 : undefined}
+                            >
+                              {v.channel || "-"}
+                            </span>
+                          </TooltipHint>
                         </td>
-                        <td className="px-2 py-1 tabular-nums text-muted">
+                        <td className="px-3 py-2 tabular-nums text-muted-foreground">
                           {formatDuration(v.duration)}
                         </td>
-                        <td className="px-2 py-1 tabular-nums text-muted">
+                        <td className="px-3 py-2 tabular-nums text-muted-foreground">
                           {formatCount(v.viewCount)}
                         </td>
-                        <td className="hidden px-2 py-1 whitespace-nowrap text-muted xl:table-cell">
+                        <td className="hidden px-3 py-2 whitespace-nowrap text-muted-foreground xl:table-cell">
                           {v.publishedAt
                             ? new Date(v.publishedAt).toLocaleDateString()
                             : "-"}
                         </td>
-                        <td className="px-2 py-1">
-                          <div className="flex items-center gap-1.5">
-                            <a
-                              href={v.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open on YouTube"
-                              className="inline-flex text-muted hover:text-ink"
-                            >
-                              <ExternalLink className="size-4" />
-                            </a>
+                        <td className="px-3 py-2">
+                          <TooltipHint content="Remove from library">
                             <button
                               type="button"
-                              onClick={() => deleteVideoRow(v.id)}
-                              disabled={deletingVideoId === v.id}
-                              title="Remove from library"
+                              onClick={() => deleteVideoRows(new Set([v.id]))}
+                              disabled={loading || batchLoading || !!deleting}
                               aria-label={`Remove ${v.title} from library`}
-                              className="inline-flex text-muted hover:text-rose-300 disabled:opacity-50"
+                              className="inline-flex text-muted-foreground hover:text-destructive disabled:opacity-50"
                             >
-                              {deletingVideoId === v.id ? (
+                              {deleting?.ids.has(v.id) ? (
                                 <Loader2 className="size-3.5 animate-spin" />
                               ) : (
                                 <Trash2 className="size-3.5" />
                               )}
                             </button>
-                          </div>
+                          </TooltipHint>
                         </td>
-                        <td className="px-2 py-1">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-expanded={isExpanded}
-                            onClick={() => toggleFormats(v.id)}
-                          >
-                            <ChevronDown
-                              className={`size-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                            />
-                            Formats
-                          </Button>
+                        <td className="px-3 py-2">
+                          <RowDownloadButton
+                            title={v.title}
+                            defaultMode={v.artist ? "audio-best" : "video-best"}
+                            videoStatus={presetStatus(
+                              v.id,
+                              "video-best",
+                              entries,
+                              formatsByVideo[v.id],
+                              pendingDownloads,
+                            )}
+                            audioStatus={presetStatus(
+                              v.id,
+                              "audio-best",
+                              entries,
+                              formatsByVideo[v.id],
+                              pendingDownloads,
+                            )}
+                            formatsOpen={isExpanded}
+                            onDownload={(mode) => requestDownload(v.id, mode)}
+                            onToggleFormats={() => toggleFormats(v.id)}
+                          />
                         </td>
                       </tr>
                       {isExpanded && (
-                        <tr className="bg-recessed">
+                        <tr className="bg-background">
                           <td colSpan={8} className="px-4 py-3 sm:px-6">
                             <FormatPanel
                               video={v}
@@ -1803,29 +1886,31 @@ export default function Home() {
                   );
                 })}
                 {pageNotFound.map((id) => (
-                  <tr key={id} className="bg-amber-400/10">
+                  <tr key={id} className="bg-accent/15">
                     <td />
-                    <td colSpan={6} className="px-2 py-1 text-amber-200">
+                    <td colSpan={5} className="px-3 py-2 text-foreground">
                       Not found: <code>{id}</code>
                     </td>
-                    <td className="px-2 py-1">
+                    <td className="px-3 py-2">
                       {VIDEO_ID_RE.test(id) && (
-                        <button
-                          type="button"
-                          onClick={() => deleteVideoRow(id)}
-                          disabled={deletingVideoId === id}
-                          title="Remove from library"
-                          aria-label={`Remove ${id} from library`}
-                          className="inline-flex text-muted hover:text-rose-300 disabled:opacity-50"
-                        >
-                          {deletingVideoId === id ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="size-3.5" />
-                          )}
-                        </button>
+                        <TooltipHint content="Remove from library">
+                          <button
+                            type="button"
+                            onClick={() => deleteVideoRows(new Set([id]))}
+                            disabled={loading || batchLoading || !!deleting}
+                            aria-label={`Remove ${id} from library`}
+                            className="inline-flex text-muted-foreground hover:text-destructive disabled:opacity-50"
+                          >
+                            {deleting?.ids.has(id) ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="size-3.5" />
+                            )}
+                          </button>
+                        </TooltipHint>
                       )}
                     </td>
+                    <td />
                   </tr>
                 ))}
               </tbody>
@@ -1833,8 +1918,20 @@ export default function Home() {
           </div>
         )}
 
+        {result && (
+          <SelectionActionBar
+            selectedCount={selected.size}
+            disabled={loading || batchLoading || !!deleting}
+            downloading={batchLoading}
+            deleting={deleting?.batch ?? false}
+            onDownload={requestBatchDownload}
+            onDelete={() => deleteVideoRows(selected, true)}
+            onClear={() => setSelected(new Set())}
+          />
+        )}
+
         {!result && !loading && (
-          <p className="rounded-xl border border-divider bg-surface p-3 text-sm text-muted">
+          <p className="rounded-xl border border-border bg-card text-card-foreground shadow-xs p-3 text-sm text-muted-foreground">
             Import a CSV to see your videos here.
           </p>
         )}

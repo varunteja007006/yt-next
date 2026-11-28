@@ -63,13 +63,13 @@ function csvLine(fields: string[]): string {
   return fields.map(csvField).join(",");
 }
 
-// Drop every row whose video-id column matches videoId and re-serialize.
+// Drop every row whose video-id column matches a requested ID and re-serialize.
 // Header order comes from the first line; output keeps the trailing newline
 // (header-only when no rows remain). Returns the original string untouched
 // when nothing matched.
 export function removeVideoRows(
   csv: string,
-  videoId: string,
+  videoIds: string | ReadonlySet<string>,
 ): { csv: string; removed: number } {
   const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length < 2) return { csv, removed: 0 };
@@ -81,7 +81,8 @@ export function removeVideoRows(
   if (!idHeader) return { csv, removed: 0 };
 
   const rows = parseCsv(csv);
-  const kept = rows.filter((row) => row[idHeader] !== videoId);
+  const ids = typeof videoIds === "string" ? new Set([videoIds]) : videoIds;
+  const kept = rows.filter((row) => !ids.has(row[idHeader]));
   const removed = rows.length - kept.length;
   if (removed === 0) return { csv, removed: 0 };
 
