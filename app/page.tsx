@@ -1009,7 +1009,7 @@ export default function Home() {
     <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] items-start gap-2 p-2 lg:h-dvh lg:grid-cols-[clamp(16rem,20vw,20rem)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
       <aside
         aria-label="Library tools"
-        className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto"
+        className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto lg:scrollbar-thin lg:scrollbar-gutter-stable"
       >
         <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <div className="flex items-center gap-2">
@@ -1413,7 +1413,7 @@ export default function Home() {
 
       <main className="flex min-w-0 flex-col lg:max-h-full">
         {loading && !result && (
-          <div className="overflow-auto rounded-xl border border-divider bg-surface lg:min-h-0">
+          <div className="overflow-auto rounded-xl border border-divider bg-surface scrollbar-thin lg:min-h-0 lg:scrollbar-gutter-stable">
             <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
               <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
                 <tr>
@@ -1475,7 +1475,7 @@ export default function Home() {
             role="region"
             aria-label="Library results"
             tabIndex={0}
-            className="overflow-auto rounded-xl border border-divider bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0"
+            className="overflow-auto rounded-xl border border-divider bg-surface scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0 lg:scrollbar-gutter-stable"
           >
             <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
               <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">

@@ -17,6 +17,7 @@ user: varunteja
 
 | File | Description | Status | Completion |
 | --- | --- | --- | ---: |
+| [slim-library-scrollbars-2026-11-28.md](done/slim-library-scrollbars-2026-11-28.md) | Slim down library scrollbars and reserve gutter space. | done | 100% |
 | [full-red-theme-2026-09-27.md](done/full-red-theme-2026-09-27.md) | Apply the red theme throughout the app. | done | 100% |
 | [search-surface-theme-2026-09-27.md](done/search-surface-theme-2026-09-27.md) | Match the search field and filter controls to the theme. | done | 100% |
 | [search-toolbar-2026-09-27.md](done/search-toolbar-2026-09-27.md) | Refine the search and filter toolbar. | done | 100% |
