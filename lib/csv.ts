@@ -32,9 +32,7 @@ function splitCsvLine(line: string): string[] {
 }
 
 export function parseCsv(text: string): CsvRow[] {
-  const lines = text
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
+  const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
 
   if (lines.length < 2) return [];
 
@@ -73,9 +71,7 @@ export function removeVideoRows(
   csv: string,
   videoId: string,
 ): { csv: string; removed: number } {
-  const lines = csv
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
+  const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length < 2) return { csv, removed: 0 };
 
   const header = splitCsvLine(lines[0]).map((h) => h.trim());

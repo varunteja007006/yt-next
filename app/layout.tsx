@@ -3,7 +3,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Cliproom | YouTube metadata workspace",
-  description: "Browse metadata and download formats from a local YouTube library.",
+  description:
+    "Browse metadata and download formats from a local YouTube library.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

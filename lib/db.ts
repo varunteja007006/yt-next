@@ -61,7 +61,7 @@ export function saveLibrary(name: string, csv: string): LibraryRecord {
   getDb()
     .prepare(
       `INSERT INTO library (id, name, csv, updated_at) VALUES (1, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, csv = excluded.csv, updated_at = excluded.updated_at`
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, csv = excluded.csv, updated_at = excluded.updated_at`,
     )
     .run(name, csv, updatedAt);
   return { name, csv, updatedAt };
@@ -89,7 +89,7 @@ export function getAllDownloadEntries(): DownloadEntryRow[] {
   return getDb()
     .prepare(
       `SELECT video_id, format_key, label, status, mode, itag, file, size_bytes, error, started_at, finished_at
-       FROM download_entries`
+       FROM download_entries`,
     )
     .all() as DownloadEntryRow[];
 }
@@ -115,7 +115,7 @@ export function upsertDownloadEntry(entry: DownloadEntryRow): void {
          size_bytes = excluded.size_bytes,
          error = excluded.error,
          started_at = excluded.started_at,
-         finished_at = excluded.finished_at`
+         finished_at = excluded.finished_at`,
     )
     .run(
       entry.video_id,
@@ -128,17 +128,21 @@ export function upsertDownloadEntry(entry: DownloadEntryRow): void {
       entry.size_bytes,
       entry.error,
       entry.started_at,
-      entry.finished_at
+      entry.finished_at,
     );
 }
 
 export function deleteDownloadEntry(videoId: string, formatKey: string): void {
   getDb()
-    .prepare("DELETE FROM download_entries WHERE video_id = ? AND format_key = ?")
+    .prepare(
+      "DELETE FROM download_entries WHERE video_id = ? AND format_key = ?",
+    )
     .run(videoId, formatKey);
 }
 
-export function getCache(key: string): { value: string; fetchedAt: string } | undefined {
+export function getCache(
+  key: string,
+): { value: string; fetchedAt: string } | undefined {
   const row = getDb()
     .prepare("SELECT value, fetched_at FROM cache WHERE key = ?")
     .get(key) as { value: string; fetched_at: string } | undefined;
@@ -157,7 +161,7 @@ export function setSetting(key: string, value: string): void {
   getDb()
     .prepare(
       `INSERT INTO settings (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     )
     .run(key, value);
 }
@@ -167,7 +171,7 @@ export function setCache(key: string, value: string, fetchedAt?: string): void {
   getDb()
     .prepare(
       `INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at`
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at`,
     )
     .run(key, value, at);
 }

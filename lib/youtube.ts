@@ -42,11 +42,9 @@ function sleep(ms: number) {
 }
 
 function pickThumbnail(
-  thumbnails: Array<{ url: string; width: number }>
+  thumbnails: Array<{ url: string; width: number }>,
 ): string {
-  return (
-    [...thumbnails].sort((a, b) => b.width - a.width)[0]?.url ?? ""
-  );
+  return [...thumbnails].sort((a, b) => b.width - a.width)[0]?.url ?? "";
 }
 
 async function fetchOne(videoId: string): Promise<VideoMetadata | null> {
@@ -74,23 +72,32 @@ async function fetchOne(videoId: string): Promise<VideoMetadata | null> {
       };
     } catch (error) {
       if (attempt === MAX_ATTEMPTS - 1) {
-        console.error(`[metadata] failed ${videoId} after ${MAX_ATTEMPTS} attempts:`, error);
+        console.error(
+          `[metadata] failed ${videoId} after ${MAX_ATTEMPTS} attempts:`,
+          error,
+        );
         return null;
       }
-      console.warn(`[metadata] retry ${attempt + 1}/${MAX_ATTEMPTS - 1} for ${videoId}`);
+      console.warn(
+        `[metadata] retry ${attempt + 1}/${MAX_ATTEMPTS - 1} for ${videoId}`,
+      );
       await sleep(1000 * 2 ** attempt);
     }
   }
   return null;
 }
 
-async function runPool(ids: string[]): Promise<Map<string, VideoMetadata | null>> {
+async function runPool(
+  ids: string[],
+): Promise<Map<string, VideoMetadata | null>> {
   const results = new Map<string, VideoMetadata | null>();
   let cursor = 0;
   let done = 0;
   const startedAt = Date.now();
 
-  console.log(`[metadata] fetching ${ids.length} videos (${CONCURRENCY} workers)`);
+  console.log(
+    `[metadata] fetching ${ids.length} videos (${CONCURRENCY} workers)`,
+  );
 
   async function worker() {
     while (cursor < ids.length) {
@@ -101,7 +108,7 @@ async function runPool(ids: string[]): Promise<Map<string, VideoMetadata | null>
       if (done % 25 === 0 || done === ids.length) {
         const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
         console.log(
-          `[metadata] progress ${done}/${ids.length} (${meta ? "ok" : "miss"}: ${id}) ${secs}s`
+          `[metadata] progress ${done}/${ids.length} (${meta ? "ok" : "miss"}: ${id}) ${secs}s`,
         );
       }
       await sleep(100);
@@ -109,20 +116,20 @@ async function runPool(ids: string[]): Promise<Map<string, VideoMetadata | null>
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker)
+    Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker),
   );
 
   console.log(
     `[metadata] done: ${results.size} fetched, ${
       [...results.values()].filter((m) => m === null).length
-    } not found, in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`
+    } not found, in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
   );
 
   return results;
 }
 
 export async function fetchMetadata(
-  videoIds: string[]
+  videoIds: string[],
 ): Promise<MetadataResult> {
   const videos: VideoMetadata[] = [];
   const notFound: string[] = [];
@@ -141,7 +148,7 @@ export async function fetchMetadata(
   if (pending.length > 0) {
     const hits = videoIds.length - pending.length;
     console.log(
-      `[metadata] request: ${videoIds.length} ids, ${hits > 0 ? `${hits} cache hits, ` : ""}${pending.length} to fetch`
+      `[metadata] request: ${videoIds.length} ids, ${hits > 0 ? `${hits} cache hits, ` : ""}${pending.length} to fetch`,
     );
     const fetched = await runPool(pending);
 

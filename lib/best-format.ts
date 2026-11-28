@@ -30,7 +30,9 @@ export function resolveBestFormat(
     return [...pool].sort((a, b) => (b.abr ?? 0) - (a.abr ?? 0))[0];
   }
 
-  const video = formats.filter((f) => f.kind !== "audio" && (f.height ?? 0) > 0);
+  const video = formats.filter(
+    (f) => f.kind !== "audio" && (f.height ?? 0) > 0,
+  );
   return [...video].sort((a, b) => {
     if ((b.height ?? 0) !== (a.height ?? 0)) {
       return (b.height ?? 0) - (a.height ?? 0);

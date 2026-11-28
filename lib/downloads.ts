@@ -34,15 +34,15 @@ export type DownloadEntry = {
 export type DownloadRegistry = Record<string, Record<string, DownloadEntry>>;
 
 export type DownloadMode =
-  | "audio-best"
-  | "audio-itag"
-  | "video-best"
-  | "video-only-itag"
-  | "muxed-itag";
+  "audio-best" | "audio-itag" | "video-best" | "video-only-itag" | "muxed-itag";
 
 export const DOWNLOADS_DIR = path.join(process.cwd(), "downloads");
 // Pre-SQLite registry location. Only read once for migration, never written.
-const LEGACY_REGISTRY_FILE = path.join(process.cwd(), ".cache", "downloads.json");
+const LEGACY_REGISTRY_FILE = path.join(
+  process.cwd(),
+  ".cache",
+  "downloads.json",
+);
 
 const registry: DownloadRegistry = {};
 let registryLoaded = false;
@@ -120,7 +120,9 @@ async function ensureRegistry() {
     }
   }
   if (interrupted > 0) {
-    console.log(`[downloads] marked ${interrupted} interrupted downloads as failed`);
+    console.log(
+      `[downloads] marked ${interrupted} interrupted downloads as failed`,
+    );
   }
 
   await pruneMissing();
@@ -129,7 +131,10 @@ async function ensureRegistry() {
 function loadRegistryFromDb() {
   for (const row of getAllDownloadEntries()) {
     const entry = rowToEntry(row);
-    registry[row.video_id] = { ...registry[row.video_id], [entry.formatKey]: entry };
+    registry[row.video_id] = {
+      ...registry[row.video_id],
+      [entry.formatKey]: entry,
+    };
   }
 }
 
@@ -148,7 +153,10 @@ async function migrateLegacyRegistryFile() {
   try {
     legacy = JSON.parse(raw) as DownloadRegistry;
   } catch (error) {
-    console.error("[downloads] failed to parse legacy downloads.json, leaving it in place:", error);
+    console.error(
+      "[downloads] failed to parse legacy downloads.json, leaving it in place:",
+      error,
+    );
     return;
   }
 
@@ -160,8 +168,12 @@ async function migrateLegacyRegistryFile() {
       imported++;
     }
   }
-  await fs.rename(LEGACY_REGISTRY_FILE, `${LEGACY_REGISTRY_FILE}.imported`).catch(() => {});
-  console.log(`[downloads] migrated ${imported} entries from legacy downloads.json into SQLite`);
+  await fs
+    .rename(LEGACY_REGISTRY_FILE, `${LEGACY_REGISTRY_FILE}.imported`)
+    .catch(() => {});
+  console.log(
+    `[downloads] migrated ${imported} entries from legacy downloads.json into SQLite`,
+  );
 }
 
 // Drop "done" entries whose file no longer exists on disk, so deleting the
@@ -215,11 +227,16 @@ async function adoptOrphans() {
     const known = new Set(
       Object.values(registry[videoId] ?? {})
         .map((e) => e.file)
-        .filter((f): f is string => Boolean(f))
+        .filter((f): f is string => Boolean(f)),
     );
 
     for (const name of files) {
-      if (name.startsWith(".") || name.endsWith(".part") || name.endsWith(".ytdl")) continue;
+      if (
+        name.startsWith(".") ||
+        name.endsWith(".part") ||
+        name.endsWith(".ytdl")
+      )
+        continue;
       const full = path.join(dir, name);
       if (known.has(full)) continue;
       try {
@@ -260,7 +277,9 @@ async function runYtDlp(args: string[]): Promise<string> {
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`yt-dlp timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
+      reject(
+        new Error(`yt-dlp timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`),
+      );
     }, DOWNLOAD_TIMEOUT_MS);
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => (stderr += d));
@@ -271,7 +290,12 @@ async function runYtDlp(args: string[]): Promise<string> {
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(stdout);
-      else reject(new Error(stderr.trim().split("\n").slice(-3).join(" | ") || `exit ${code}`));
+      else
+        reject(
+          new Error(
+            stderr.trim().split("\n").slice(-3).join(" | ") || `exit ${code}`,
+          ),
+        );
     });
   });
 }
@@ -284,7 +308,7 @@ async function latestFileIn(dir: string): Promise<string | undefined> {
         const full = path.join(dir, name);
         const s = await fs.stat(full);
         return { full, mtime: s.mtimeMs };
-      })
+      }),
     );
     stats.sort((a, b) => b.mtime - a.mtime);
     return stats[0]?.full;
@@ -308,7 +332,7 @@ function formatKeyFor(mode: DownloadMode, itag?: string) {
 function ytDlpArgs(
   videoId: string,
   mode: DownloadMode,
-  itag: string | undefined
+  itag: string | undefined,
 ): string[] {
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   const out = path.join(DOWNLOADS_DIR, videoId, "%(title)s.%(ext)s");
@@ -327,9 +351,25 @@ function ytDlpArgs(
 
   switch (mode) {
     case "audio-best":
-      return [...base, "-f", "bestaudio[ext=m4a]/bestaudio", "-x", "--embed-thumbnail", "--add-metadata", url];
+      return [
+        ...base,
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio",
+        "-x",
+        "--embed-thumbnail",
+        "--add-metadata",
+        url,
+      ];
     case "audio-itag":
-      return [...base, "-f", itag!, "-x", "--embed-thumbnail", "--add-metadata", url];
+      return [
+        ...base,
+        "-f",
+        itag!,
+        "-x",
+        "--embed-thumbnail",
+        "--add-metadata",
+        url,
+      ];
     case "video-best":
       return [...base, "-f", "bv*+ba/b", "-S", "res,ext:mp4:m4a", url];
     case "video-only-itag":
@@ -407,7 +447,10 @@ export async function startDownload(opts: {
           }
         }
       } catch (error) {
-        console.log(`[downloads] best-mode resolution failed for ${videoId}:`, error);
+        console.log(
+          `[downloads] best-mode resolution failed for ${videoId}:`,
+          error,
+        );
       }
     }
   }
@@ -474,16 +517,21 @@ export async function startDownload(opts: {
             persistEntry(videoId, current);
           }
         } catch (error) {
-          console.log(`[downloads] best-mode resolution failed for ${videoId}:`, error);
+          console.log(
+            `[downloads] best-mode resolution failed for ${videoId}:`,
+            error,
+          );
           // Fall back to downloading under the mode-named key.
         }
       }
 
       await fs.mkdir(path.join(DOWNLOADS_DIR, videoId), { recursive: true });
-      const before = (await latestFileIn(path.join(DOWNLOADS_DIR, videoId))) ?? "";
+      const before =
+        (await latestFileIn(path.join(DOWNLOADS_DIR, videoId))) ?? "";
       console.log(`[downloads] start ${videoId} ${formatKey}`);
       await runYtDlp(ytDlpArgs(videoId, mode, itag));
-      const after = (await latestFileIn(path.join(DOWNLOADS_DIR, videoId))) ?? "";
+      const after =
+        (await latestFileIn(path.join(DOWNLOADS_DIR, videoId))) ?? "";
       const file = after && after !== before ? after : current.file;
       if (!file) throw new Error("no output file produced");
       const stat = await fs.stat(file);
@@ -492,13 +540,17 @@ export async function startDownload(opts: {
       current.sizeBytes = stat.size;
       current.finishedAt = new Date().toISOString();
       current.error = undefined;
-      console.log(`[downloads] done ${videoId} ${formatKey} (${(stat.size / 1e6).toFixed(1)} MB)`);
+      console.log(
+        `[downloads] done ${videoId} ${formatKey} (${(stat.size / 1e6).toFixed(1)} MB)`,
+      );
     } catch (error) {
       current.status = "failed";
-      current.error =
-        error instanceof Error ? error.message : String(error);
+      current.error = error instanceof Error ? error.message : String(error);
       current.finishedAt = new Date().toISOString();
-      console.error(`[downloads] failed ${videoId} ${formatKey}:`, current.error);
+      console.error(
+        `[downloads] failed ${videoId} ${formatKey}:`,
+        current.error,
+      );
     }
     persistEntry(videoId, current);
   });
@@ -568,9 +620,10 @@ export async function ensureFreshZip(): Promise<void> {
   } catch {
     // Unreadable metadata → rebuild below.
   }
-  const zipExists = await fs
-    .stat(ZIP_PATH)
-    .then(() => true, () => false);
+  const zipExists = await fs.stat(ZIP_PATH).then(
+    () => true,
+    () => false,
+  );
   const fresh =
     zipExists &&
     !!meta &&
@@ -640,7 +693,9 @@ export async function zipAllDownloads(): Promise<{
         stdio: ["ignore", "ignore", "pipe"],
       });
       let stderr = "";
-      child.stderr?.on("data", (chunk) => { stderr += chunk; });
+      child.stderr?.on("data", (chunk) => {
+        stderr += chunk;
+      });
       child.on("error", reject);
       child.on("close", (code) => {
         if (code === 0) resolve();

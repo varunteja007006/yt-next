@@ -53,8 +53,7 @@ function buildFormats(raw: RawFormat[]): VideoFormatInfo[] {
   const out: VideoFormatInfo[] = [];
 
   for (const f of raw) {
-    const isStoryboard =
-      f.vcodec === "none" && f.acodec === "none";
+    const isStoryboard = f.vcodec === "none" && f.acodec === "none";
     const isPremium = f.format_note?.toLowerCase().includes("premium");
     if (isStoryboard || isPremium || !f.format_id) continue;
 
@@ -87,7 +86,8 @@ function buildFormats(raw: RawFormat[]): VideoFormatInfo[] {
   }
 
   out.sort((a, b) => {
-    if (a.kind === "audio" && b.kind === "audio") return (b.abr ?? 0) - (a.abr ?? 0);
+    if (a.kind === "audio" && b.kind === "audio")
+      return (b.abr ?? 0) - (a.abr ?? 0);
     if (b.height !== a.height) return (b.height ?? 0) - (a.height ?? 0);
     return (b.sizeBytes !== null ? 1 : 0) - (a.sizeBytes !== null ? 1 : 0);
   });
@@ -96,7 +96,7 @@ function buildFormats(raw: RawFormat[]): VideoFormatInfo[] {
 }
 
 export function getFreshCachedFormats(
-  videoId: string
+  videoId: string,
 ): VideoFormatInfo[] | undefined {
   const cached = getCachedFormats(videoId);
   if (
@@ -110,7 +110,7 @@ export function getFreshCachedFormats(
 
 export async function getFormats(
   videoId: string,
-  refresh = false
+  refresh = false,
 ): Promise<{ formats: VideoFormatInfo[] }> {
   if (!refresh) {
     const cached = getFreshCachedFormats(videoId);
@@ -134,7 +134,7 @@ export async function getFormats(
       ],
       {
         stdio: ["ignore", "pipe", "pipe"],
-      }
+      },
     );
     let out = "";
     let err = "";
@@ -151,7 +151,12 @@ export async function getFormats(
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(out);
-      else reject(new Error(err.trim().split("\n").slice(-2).join(" | ") || `exit ${code}`));
+      else
+        reject(
+          new Error(
+            err.trim().split("\n").slice(-2).join(" | ") || `exit ${code}`,
+          ),
+        );
     });
   });
 
@@ -159,7 +164,11 @@ export async function getFormats(
   const formats = buildFormats(info.formats ?? []);
 
   const fetchedAt = new Date().toISOString();
-  setCache(`formats:${videoId}`, JSON.stringify({ fetchedAt, formats }), fetchedAt);
+  setCache(
+    `formats:${videoId}`,
+    JSON.stringify({ fetchedAt, formats }),
+    fetchedAt,
+  );
 
   return { formats };
 }

@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   if (!/^[\w-]{11}$/.test(videoId) || !formatKey) {
     return Response.json(
       { error: "videoId and formatKey required" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   // Single-range support so browser audio/video seeking works. Anything we
   // can't parse falls back to a full 200 response.
   const range = /^bytes=(\d*)-(\d*)$/.exec(
-    (request.headers.get("range") ?? "").trim()
+    (request.headers.get("range") ?? "").trim(),
   );
   if (range) {
     const hasStart = range[1] !== "";
@@ -86,7 +86,7 @@ export async function GET(request: Request) {
     }
 
     const stream = Readable.toWeb(
-      createReadStream(filePath, { start: rangeStart, end: rangeEnd })
+      createReadStream(filePath, { start: rangeStart, end: rangeEnd }),
     ) as unknown as ReadableStream<Uint8Array>;
     return new Response(stream, {
       status: 206,
@@ -100,7 +100,7 @@ export async function GET(request: Request) {
   }
 
   const stream = Readable.toWeb(
-    createReadStream(filePath)
+    createReadStream(filePath),
   ) as unknown as ReadableStream<Uint8Array>;
   return new Response(stream, {
     status: 200,

@@ -157,7 +157,8 @@ function FormatPanel({
   ): DownloadEntry | undefined => {
     if (formats) {
       const resolved = resolveBestFormat(mode, formats);
-      if (resolved) return entries[formatKeyFor(resolved.itag)] ?? entries[mode];
+      if (resolved)
+        return entries[formatKeyFor(resolved.itag)] ?? entries[mode];
     }
     return entries[mode];
   };
@@ -344,7 +345,7 @@ function FormatPanel({
                     entry?.status === "done"
                       ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
                       : busy
-                         ? "border-brand/40 bg-brand/10 text-brand"
+                        ? "border-brand/40 bg-brand/10 text-brand"
                         : entry?.status === "failed"
                           ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
                           : "border-control bg-recessed text-secondary hover:border-muted hover:bg-raised"
@@ -500,7 +501,8 @@ export default function Home() {
     () =>
       Object.values(registry).reduce(
         (sum, entries) =>
-          sum + Object.values(entries).filter((e) => e.status === "done").length,
+          sum +
+          Object.values(entries).filter((e) => e.status === "done").length,
         0,
       ),
     [registry],
@@ -746,8 +748,7 @@ export default function Home() {
         }),
       });
       const startData = await startRes.json();
-      if (startRes.ok && startData.downloads)
-        setRegistry(startData.downloads);
+      if (startRes.ok && startData.downloads) setRegistry(startData.downloads);
     } catch {
       // registry catches up via polling
     } finally {
@@ -961,7 +962,11 @@ export default function Home() {
       fetch("/api/settings")
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { fontScale?: number | null } | null) => {
-          if (data && typeof data.fontScale === "number" && Number.isFinite(data.fontScale)) {
+          if (
+            data &&
+            typeof data.fontScale === "number" &&
+            Number.isFinite(data.fontScale)
+          ) {
             setFontScale(clampFontScale(data.fontScale));
           }
         })
@@ -1002,13 +1007,18 @@ export default function Home() {
 
   return (
     <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] items-start gap-2 p-2 lg:h-dvh lg:grid-cols-[clamp(16rem,20vw,20rem)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
-      <aside aria-label="Library tools" className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto">
+      <aside
+        aria-label="Library tools"
+        className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto"
+      >
         <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <div className="flex items-center gap-2">
             <span className="grid size-8 shrink-0 place-items-center rounded-md border border-brand/35 bg-brand/10 text-brand">
               <Clapperboard aria-hidden="true" className="size-4" />
             </span>
-            <h1 className="text-lg leading-tight font-semibold tracking-tight">Cliproom</h1>
+            <h1 className="text-lg leading-tight font-semibold tracking-tight">
+              Cliproom
+            </h1>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
             <Button
@@ -1045,40 +1055,65 @@ export default function Home() {
         </header>
 
         {result && (
-          <section aria-label="Library controls" className="grid gap-1.5 px-3 py-2">
-            <dl aria-label="Library totals" className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-x-1.5 gap-y-1 text-xs text-muted">
+          <section
+            aria-label="Library controls"
+            className="grid gap-1.5 px-3 py-2"
+          >
+            <dl
+              aria-label="Library totals"
+              className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-x-1.5 gap-y-1 text-xs text-muted"
+            >
               <div className="flex flex-col">
                 <dt>Videos loaded</dt>
-                <dd className="order-first text-base font-semibold tabular-nums text-brand">{result.videos.length.toLocaleString()}</dd>
+                <dd className="order-first text-base font-semibold tabular-nums text-brand">
+                  {result.videos.length.toLocaleString()}
+                </dd>
               </div>
               <div className="flex flex-col">
                 <dt title="Unique video IDs in the CSV">CSV IDs</dt>
-                <dd className="order-first text-base font-semibold tabular-nums text-ink">{result.uniqueIds.toLocaleString()}</dd>
+                <dd className="order-first text-base font-semibold tabular-nums text-ink">
+                  {result.uniqueIds.toLocaleString()}
+                </dd>
               </div>
               {result.notFound.length > 0 && (
                 <div className="flex flex-col">
                   <dt>Not found</dt>
-                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">{result.notFound.length.toLocaleString()}</dd>
+                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">
+                    {result.notFound.length.toLocaleString()}
+                  </dd>
                 </div>
               )}
               {result.invalid.length > 0 && (
                 <div className="flex flex-col">
                   <dt>Invalid IDs</dt>
-                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">{result.invalid.length.toLocaleString()}</dd>
+                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">
+                    {result.invalid.length.toLocaleString()}
+                  </dd>
                 </div>
               )}
             </dl>
             <p className="text-xs text-muted" role="status">
-              {totalItems === 0 ? "No matching videos" : (
+              {totalItems === 0 ? (
+                "No matching videos"
+              ) : (
                 <>
-                  Showing <span className="font-semibold tabular-nums text-ink">
-                    {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString()}–{Math.min(currentPage * PAGE_SIZE, totalItems).toLocaleString()}
-                  </span> of {totalItems.toLocaleString()}
+                  Showing{" "}
+                  <span className="font-semibold tabular-nums text-ink">
+                    {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString()}–
+                    {Math.min(
+                      currentPage * PAGE_SIZE,
+                      totalItems,
+                    ).toLocaleString()}
+                  </span>{" "}
+                  of {totalItems.toLocaleString()}
                 </>
               )}
             </p>
             {pageCount > 1 && (
-              <nav aria-label="Library pagination" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5">
+              <nav
+                aria-label="Library pagination"
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5"
+              >
                 <Button
                   size="sm"
                   variant="outline"
@@ -1088,7 +1123,11 @@ export default function Home() {
                   Prev
                 </Button>
                 <span className="text-center text-xs tabular-nums text-muted">
-                  Page <strong className="font-semibold text-ink">{currentPage.toLocaleString()}</strong> of {pageCount.toLocaleString()}
+                  Page{" "}
+                  <strong className="font-semibold text-ink">
+                    {currentPage.toLocaleString()}
+                  </strong>{" "}
+                  of {pageCount.toLocaleString()}
                 </span>
                 <Button
                   size="sm"
@@ -1104,7 +1143,10 @@ export default function Home() {
         )}
 
         {result && (
-          <section aria-label="Search and filters" className="grid min-w-0 gap-1.5 px-3 py-2">
+          <section
+            aria-label="Search and filters"
+            className="grid min-w-0 gap-1.5 px-3 py-2"
+          >
             <label className="relative block min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
               <input
@@ -1120,41 +1162,105 @@ export default function Home() {
               <summary className="flex h-8 w-full cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-secondary group-open:bg-raised hover:bg-raised [&::-webkit-details-marker]:hidden">
                 <ListFilter className="size-3.5 text-brand" />
                 Filters
-                {isFiltered() && <span className="rounded-full bg-brand/15 px-1.5 text-brand">active</span>}
+                {isFiltered() && (
+                  <span className="rounded-full bg-brand/15 px-1.5 text-brand">
+                    active
+                  </span>
+                )}
                 <ChevronDown className="ml-auto size-3.5 transition-transform group-open:rotate-180" />
               </summary>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                <select aria-label="Channel" value={filters.channel} onChange={(e) => setFilter("channel", e.target.value)} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                <select
+                  aria-label="Channel"
+                  value={filters.channel}
+                  onChange={(e) => setFilter("channel", e.target.value)}
+                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
+                >
                   <option value="all">All channels</option>
-                  {channels.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {channels.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
-                <select aria-label="Duration" value={filters.duration} onChange={(e) => setFilter("duration", e.target.value as Filters["duration"])} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                <select
+                  aria-label="Duration"
+                  value={filters.duration}
+                  onChange={(e) =>
+                    setFilter("duration", e.target.value as Filters["duration"])
+                  }
+                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
+                >
                   <option value="all">Any duration</option>
                   <option value="short">&lt; 5 min</option>
                   <option value="medium">5 – 20 min</option>
                   <option value="long">&gt; 20 min</option>
                 </select>
-                <input type="number" aria-label="Minimum views" min={0} placeholder="Min views" value={filters.minViews} onChange={(e) => setFilter("minViews", e.target.value)} className="no-spinner h-8 w-full rounded-lg border border-control bg-recessed px-2 text-xs text-ink placeholder:text-muted focus:border-brand" />
-                <select aria-label="Availability" value={filters.status} onChange={(e) => setFilter("status", e.target.value as Filters["status"])} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                <input
+                  type="number"
+                  aria-label="Minimum views"
+                  min={0}
+                  placeholder="Min views"
+                  value={filters.minViews}
+                  onChange={(e) => setFilter("minViews", e.target.value)}
+                  className="no-spinner h-8 w-full rounded-lg border border-control bg-recessed px-2 text-xs text-ink placeholder:text-muted focus:border-brand"
+                />
+                <select
+                  aria-label="Availability"
+                  value={filters.status}
+                  onChange={(e) =>
+                    setFilter("status", e.target.value as Filters["status"])
+                  }
+                  className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand"
+                >
                   <option value="all">All status</option>
                   <option value="found">Found only</option>
                   <option value="notFound">Not found only</option>
                 </select>
-                <label className="flex min-h-7 items-center gap-1 text-xs text-muted"><input type="checkbox" checked={filters.musicOnly} onChange={(e) => setFilter("musicOnly", e.target.checked)} className="size-3.5 accent-brand" />Music only</label>
-                <label className="flex min-h-7 items-center gap-1 text-xs text-muted"><input type="checkbox" checked={filters.downloadedOnly} onChange={(e) => setFilter("downloadedOnly", e.target.checked)} className="size-3.5 accent-brand" /><span>Downloaded ({downloadedIds.size})</span></label>
-                {isFiltered() && <Button size="sm" variant="ghost" className="col-span-2 justify-self-start" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Clear</Button>}
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={filters.musicOnly}
+                    onChange={(e) => setFilter("musicOnly", e.target.checked)}
+                    className="size-3.5 accent-brand"
+                  />
+                  Music only
+                </label>
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={filters.downloadedOnly}
+                    onChange={(e) =>
+                      setFilter("downloadedOnly", e.target.checked)
+                    }
+                    className="size-3.5 accent-brand"
+                  />
+                  <span>Downloaded ({downloadedIds.size})</span>
+                </label>
+                {isFiltered() && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="col-span-2 justify-self-start"
+                    onClick={() => {
+                      setPage(1);
+                      setFilters(DEFAULT_FILTERS);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                )}
               </div>
             </details>
           </section>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          className="grid gap-1.5 px-3 py-2"
-        >
+        <form onSubmit={handleSubmit} className="grid gap-1.5 px-3 py-2">
           <div>
             <h2 className="text-sm font-semibold text-ink">Load a library</h2>
-            <p className="mt-0.5 text-xs text-muted">One video ID per row or multiple Takeout CSVs</p>
+            <p className="mt-0.5 text-xs text-muted">
+              One video ID per row or multiple Takeout CSVs
+            </p>
           </div>
           <input
             ref={fileRef}
@@ -1184,7 +1290,13 @@ export default function Home() {
                 "Fetch metadata"
               )}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={clearSaved} disabled={loading}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={clearSaved}
+              disabled={loading}
+            >
               Reset
             </Button>
           </div>
@@ -1192,18 +1304,26 @@ export default function Home() {
             <p className="text-xs break-words text-muted">Loaded: {fileName}</p>
           )}
           {mergeNote && (
-            <p className="text-xs break-words text-emerald-300/90">{mergeNote}</p>
+            <p className="text-xs break-words text-emerald-300/90">
+              {mergeNote}
+            </p>
           )}
         </form>
 
         {error && (
-          <p className="bg-rose-400/10 px-3 py-2 text-sm text-rose-200" role="alert">
+          <p
+            className="bg-rose-400/10 px-3 py-2 text-sm text-rose-200"
+            role="alert"
+          >
             {error}
           </p>
         )}
 
         {result && selected.size > 0 && (
-          <section aria-label="Batch downloads" className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+          <section
+            aria-label="Batch downloads"
+            className="flex flex-wrap items-center gap-1.5 px-3 py-2"
+          >
             <span className="w-full text-xs font-semibold text-brand">
               {selected.size} selected
             </span>
@@ -1243,7 +1363,10 @@ export default function Home() {
           </section>
         )}
         {(downloadedCount > 0 || zipMeta || zipNote) && (
-          <section aria-label="Download archive" className="grid gap-1.5 px-3 py-2">
+          <section
+            aria-label="Download archive"
+            className="grid gap-1.5 px-3 py-2"
+          >
             {downloadedCount > 0 && (
               <Button
                 size="sm"
@@ -1258,14 +1381,17 @@ export default function Home() {
                 ) : (
                   <Archive className="size-3.5" />
                 )}
-                {zipLoading ? "Zipping…" : `Zip all (${downloadedCount.toLocaleString()})`}
+                {zipLoading
+                  ? "Zipping…"
+                  : `Zip all (${downloadedCount.toLocaleString()})`}
               </Button>
             )}
             {zipMeta && (
               <p className="text-xs text-muted">
                 Last export{" "}
                 <span className="font-semibold tabular-nums text-ink">
-                  {zipMeta.count.toLocaleString()} file{zipMeta.count === 1 ? "" : "s"} ·{" "}
+                  {zipMeta.count.toLocaleString()} file
+                  {zipMeta.count === 1 ? "" : "s"} ·{" "}
                   {zipMeta.sizeBytes >= 1e9
                     ? `${(zipMeta.sizeBytes / 1024 ** 3).toFixed(2)} GB`
                     : `${(zipMeta.sizeBytes / 1024 ** 2).toFixed(1)} MB`}
@@ -1295,10 +1421,14 @@ export default function Home() {
                     <span className="sr-only">Select</span>
                   </th>
                   <th className="w-full px-2 py-1.5 font-medium">Video</th>
-                  <th className="hidden px-2 py-1 font-medium lg:table-cell">Channel</th>
+                  <th className="hidden px-2 py-1 font-medium lg:table-cell">
+                    Channel
+                  </th>
                   <th className="px-2 py-1 font-medium">Duration</th>
                   <th className="px-2 py-1 font-medium">Views</th>
-                  <th className="hidden px-2 py-1 font-medium xl:table-cell">Published</th>
+                  <th className="hidden px-2 py-1 font-medium xl:table-cell">
+                    Published
+                  </th>
                   <th className="px-2 py-1 font-medium">YouTube</th>
                   <th className="px-2 py-1 font-medium">Download</th>
                 </tr>
@@ -1341,7 +1471,12 @@ export default function Home() {
         )}
 
         {result && (
-          <div role="region" aria-label="Library results" tabIndex={0} className="overflow-auto rounded-xl border border-divider bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0">
+          <div
+            role="region"
+            aria-label="Library results"
+            tabIndex={0}
+            className="overflow-auto rounded-xl border border-divider bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0"
+          >
             <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
               <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
                 <tr>
@@ -1356,10 +1491,14 @@ export default function Home() {
                     />
                   </th>
                   <th className="w-full px-2 py-1.5 font-medium">Video</th>
-                  <th className="hidden px-2 py-1 font-medium lg:table-cell">Channel</th>
+                  <th className="hidden px-2 py-1 font-medium lg:table-cell">
+                    Channel
+                  </th>
                   <th className="px-2 py-1 font-medium">Duration</th>
                   <th className="px-2 py-1 font-medium">Views</th>
-                  <th className="hidden px-2 py-1 font-medium xl:table-cell">Published</th>
+                  <th className="hidden px-2 py-1 font-medium xl:table-cell">
+                    Published
+                  </th>
                   <th className="px-2 py-1 font-medium">YouTube</th>
                   <th className="px-2 py-1 font-medium">Download</th>
                 </tr>
@@ -1372,8 +1511,7 @@ export default function Home() {
                     (e) => e.status === "done",
                   );
                   const activeEntries = allEntries.filter(
-                    (e) =>
-                      e.status === "queued" || e.status === "in_progress",
+                    (e) => e.status === "queued" || e.status === "in_progress",
                   );
                   const failedEntries = allEntries.filter(
                     (e) => e.status === "failed",
@@ -1389,9 +1527,7 @@ export default function Home() {
                     <Fragment key={v.id}>
                       <tr
                         className={
-                          isExpanded
-                            ? "bg-raised"
-                            : "hover:bg-raised/55"
+                          isExpanded ? "bg-raised" : "hover:bg-raised/55"
                         }
                       >
                         <td className="px-2 py-1">
@@ -1418,7 +1554,10 @@ export default function Home() {
                                 className="h-7 w-12 shrink-0 rounded object-cover"
                               />
                             )}
-                            <span className="min-w-0 truncate font-medium text-ink group-hover:underline" title={v.title}>
+                            <span
+                              className="min-w-0 truncate font-medium text-ink group-hover:underline"
+                              title={v.title}
+                            >
                               {v.title}
                               {v.artist && (
                                 <span className="ml-2 text-xs font-normal text-muted">
@@ -1462,8 +1601,7 @@ export default function Home() {
                                       type="button"
                                       onClick={() => redownloadEntry(v.id, e)}
                                       disabled={
-                                        removingKey ===
-                                        `${v.id}:${e.formatKey}`
+                                        removingKey === `${v.id}:${e.formatKey}`
                                       }
                                       title="Redownload"
                                       aria-label={`Redownload ${e.label}`}
@@ -1588,7 +1726,10 @@ export default function Home() {
                             </div>
                           )}
                         </td>
-                        <td className="hidden px-2 py-1 max-w-32 truncate text-muted lg:table-cell" title={v.channel ?? undefined}>
+                        <td
+                          className="hidden px-2 py-1 max-w-32 truncate text-muted lg:table-cell"
+                          title={v.channel ?? undefined}
+                        >
                           {v.channel || "-"}
                         </td>
                         <td className="px-2 py-1 tabular-nums text-muted">

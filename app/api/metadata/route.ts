@@ -17,14 +17,17 @@ export async function POST(request: Request) {
   }
 
   if (csv.length > 5 * 1024 * 1024) {
-    return Response.json({ error: "CSV too large (max 5 MB)" }, { status: 413 });
+    return Response.json(
+      { error: "CSV too large (max 5 MB)" },
+      { status: 413 },
+    );
   }
 
   const rows = parseCsv(csv);
   if (rows.length === 0) {
     return Response.json(
       { error: "Could not parse any rows from the CSV" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -32,7 +35,7 @@ export async function POST(request: Request) {
   if (ids.length === 0) {
     return Response.json(
       { error: "No valid video IDs found in the CSV" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

@@ -19,7 +19,10 @@ const MODES: DownloadMode[] = [
 
 export async function GET() {
   await syncRegistry();
-  return Response.json({ downloads: getRegistry(), zipMeta: getZipExportMeta() });
+  return Response.json({
+    downloads: getRegistry(),
+    zipMeta: getZipExportMeta(),
+  });
 }
 
 export async function POST(request: Request) {
@@ -64,7 +67,7 @@ export async function POST(request: Request) {
     if (!body.videoId || !body.formatKey) {
       return Response.json(
         { error: "videoId and formatKey required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
     await removeDownload(body.videoId, body.formatKey);
@@ -77,7 +80,7 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.items) || body.items.length === 0) {
       return Response.json(
         { error: "items must be a non-empty array" },
-        { status: 400 }
+        { status: 400 },
       );
     }
     const results: Array<{
@@ -107,9 +110,7 @@ export async function POST(request: Request) {
         results.push({
           videoId,
           error:
-            error instanceof Error
-              ? error.message
-              : "Failed to start download",
+            error instanceof Error ? error.message : "Failed to start download",
         });
       }
     }
@@ -124,7 +125,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid mode" }, { status: 400 });
   }
   if (mode.endsWith("-itag") && !itag) {
-    return Response.json({ error: "itag required for this mode" }, { status: 400 });
+    return Response.json(
+      { error: "itag required for this mode" },
+      { status: 400 },
+    );
   }
 
   try {

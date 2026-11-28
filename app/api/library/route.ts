@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   }
   const library = saveLibrary(
     typeof name === "string" && name.trim() ? name.trim() : "library",
-    csv
+    csv,
   );
   return Response.json({ library });
 }
