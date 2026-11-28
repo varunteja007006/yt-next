@@ -14,6 +14,7 @@ import {
   Archive,
   Check,
   ChevronDown,
+  Clapperboard,
   Download,
   ExternalLink,
   ListFilter,
@@ -38,10 +39,8 @@ const FONT_SCALE_MIN = 0.75;
 const FONT_SCALE_MAX = 1.5;
 const FONT_SCALE_STEP = 0.125;
 const FONT_SCALE_DEFAULT = 1;
-const PAGE_SIZE_OPTIONS = [25, 50, 100];
-const PAGE_SIZE_DEFAULT = 50;
+const PAGE_SIZE = 10;
 const PAGE_URL_PARAM = "page";
-const PAGE_SIZE_URL_PARAM = "pageSize";
 
 function clampFontScale(value: number): number {
   const steps = Math.round(value / FONT_SCALE_STEP);
@@ -60,14 +59,6 @@ function readUrlPage(): number {
     new URLSearchParams(window.location.search).get(PAGE_URL_PARAM),
   );
   return Number.isInteger(value) && value >= 1 ? value : 1;
-}
-
-function readUrlPageSize(): number {
-  if (typeof window === "undefined") return PAGE_SIZE_DEFAULT;
-  const value = Number(
-    new URLSearchParams(window.location.search).get(PAGE_SIZE_URL_PARAM),
-  );
-  return PAGE_SIZE_OPTIONS.includes(value) ? value : PAGE_SIZE_DEFAULT;
 }
 
 type VideoMetadata = {
@@ -232,7 +223,7 @@ function FormatPanel({
                 ? "Downloading…"
                 : "Best audio"}
         </Button>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-muted">
           Saved to <code>downloads/{video.id}/</code>
         </span>
       </div>
@@ -241,14 +232,14 @@ function FormatPanel({
         <div className="flex flex-col gap-4">
           {[0, 1].map((group) => (
             <div key={group}>
-              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
                 {group === 0 ? "Video" : "Audio"}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {Array.from({ length: group === 0 ? 4 : 3 }, (_, i) => (
                   <div
                     key={i}
-                    className={`h-6 animate-pulse rounded-lg bg-slate-800 ${
+                    className={`h-6 animate-pulse rounded-lg bg-raised ${
                       group === 0
                         ? i % 2
                           ? "w-20"
@@ -267,12 +258,12 @@ function FormatPanel({
       {error && <p className="text-sm text-rose-300">{error}</p>}
 
       {formats && formats.length === 0 && (
-        <p className="text-sm text-slate-400">No downloadable formats found.</p>
+        <p className="text-sm text-muted">No downloadable formats found.</p>
       )}
 
       {videoFormats.length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
             Video
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -302,10 +293,10 @@ function FormatPanel({
                     entry?.status === "done"
                       ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
                       : busy
-                        ? "border-red-500/40 bg-red-500/10 text-red-200"
+                        ? "border-brand/40 bg-brand/10 text-brand"
                         : entry?.status === "failed"
                           ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-slate-700 bg-slate-950/40 text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+                          : "border-control bg-recessed text-secondary hover:border-muted hover:bg-raised"
                   }`}
                 >
                   {entry?.status === "failed" &&
@@ -315,7 +306,7 @@ function FormatPanel({
                       <RotateCw className="size-3" />
                     ))}
                   <strong>{f.label}</strong>
-                  <span className="text-slate-500">
+                  <span className="text-muted">
                     {f.ext} · {formatFormatSize(f, video.duration)}
                     {f.fps && f.fps > 30 ? ` · ${f.fps}fps` : ""}
                   </span>
@@ -328,7 +319,7 @@ function FormatPanel({
 
       {audioFormats.length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
             Audio
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -353,10 +344,10 @@ function FormatPanel({
                     entry?.status === "done"
                       ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
                       : busy
-                         ? "border-red-500/40 bg-red-500/10 text-red-200"
+                         ? "border-brand/40 bg-brand/10 text-brand"
                         : entry?.status === "failed"
                           ? "border-rose-400/40 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
-                          : "border-slate-700 bg-slate-950/40 text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+                          : "border-control bg-recessed text-secondary hover:border-muted hover:bg-raised"
                   }`}
                 >
                   {entry?.status === "failed" &&
@@ -366,7 +357,7 @@ function FormatPanel({
                       <RotateCw className="size-3" />
                     ))}
                   <strong>{f.label}</strong>
-                  <span className="text-slate-500">
+                  <span className="text-muted">
                     {f.ext} · {formatFormatSize(f, video.duration)}
                   </span>
                 </button>
@@ -451,7 +442,6 @@ export default function Home() {
   const [result, setResult] = useState<ApiResult | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [page, setPage] = useState(readUrlPage);
-  const [pageSize, setPageSize] = useState(readUrlPageSize);
   const [registry, setRegistry] = useState<DownloadRegistry>({});
   const [formatsByVideo, setFormatsByVideo] = useState<
     Record<string, VideoFormatInfo[]>
@@ -525,13 +515,13 @@ export default function Home() {
   );
 
   const totalItems = matchedVideos.length + matchedNotFound.length;
-  const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
+  const pageCount = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   // Clamp without an effect: the stored page may exceed pageCount when the
   // list shrinks (e.g. a row deletion); the derived value is what's rendered.
   const currentPage = Math.min(page, pageCount);
   const { pageVideos, pageNotFound } = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    const end = start + pageSize;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const end = start + PAGE_SIZE;
     const videosUpTo = matchedVideos.length;
     const sliceVideos = matchedVideos.slice(
       Math.min(start, videosUpTo),
@@ -545,7 +535,7 @@ export default function Home() {
           )
         : [];
     return { pageVideos: sliceVideos, pageNotFound: sliceNotFound };
-  }, [matchedVideos, matchedNotFound, currentPage, pageSize]);
+  }, [matchedVideos, matchedNotFound, currentPage]);
 
   function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setPage(1);
@@ -852,8 +842,8 @@ export default function Home() {
         if (!silent) setError(data?.error ?? `Request failed (${res.status})`);
       } else {
         setResult(data as ApiResult);
-        setPage(1);
         if (persist) {
+          setPage(1);
           try {
             await fetch("/api/library", {
               method: "POST",
@@ -996,29 +986,31 @@ export default function Home() {
   }, [fontScale]);
 
   useEffect(() => {
-    // Mirror page/pageSize into the URL so pagination survives a refresh.
+    // Mirror the page number into the URL so pagination survives a refresh.
     // Only written once data is loaded so an empty app doesn't grow a noisy
     // query string.
     if (!result) return;
     const params = new URLSearchParams(window.location.search);
     params.set(PAGE_URL_PARAM, String(currentPage));
-    params.set(PAGE_SIZE_URL_PARAM, String(pageSize));
+    params.delete("pageSize");
     window.history.replaceState(null, "", `?${params.toString()}`);
-  }, [result, currentPage, pageSize]);
+  }, [result, currentPage]);
 
   function changeFontScale(delta: number) {
     setFontScale((scale) => clampFontScale(scale + delta));
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-[#0f080b] px-3 py-5 sm:px-5 sm:py-8">
-      <main className="w-full max-w-7xl">
-        <header className="mb-4 flex items-center justify-between gap-4">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-red-400">
-            Cliproom <span className="text-slate-600">/</span> local library
-          </p>
-          <p className="hidden text-xs text-slate-500 sm:block">CSV in, formats out</p>
-          <div className="flex items-center gap-1">
+    <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] items-start gap-2 p-2 lg:h-dvh lg:grid-cols-[clamp(16rem,20vw,20rem)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+      <aside aria-label="Library tools" className="flex min-w-0 flex-col divide-y divide-divider rounded-xl border border-divider bg-surface lg:max-h-full lg:overflow-y-auto">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md border border-brand/35 bg-brand/10 text-brand">
+              <Clapperboard aria-hidden="true" className="size-4" />
+            </span>
+            <h1 className="text-lg leading-tight font-semibold tracking-tight">Cliproom</h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
             <Button
               size="sm"
               variant="ghost"
@@ -1052,18 +1044,123 @@ export default function Home() {
           </div>
         </header>
 
+        {result && (
+          <section aria-label="Library controls" className="grid gap-1.5 px-3 py-2">
+            <dl aria-label="Library totals" className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-x-1.5 gap-y-1 text-xs text-muted">
+              <div className="flex flex-col">
+                <dt>Videos loaded</dt>
+                <dd className="order-first text-base font-semibold tabular-nums text-brand">{result.videos.length.toLocaleString()}</dd>
+              </div>
+              <div className="flex flex-col">
+                <dt title="Unique video IDs in the CSV">CSV IDs</dt>
+                <dd className="order-first text-base font-semibold tabular-nums text-ink">{result.uniqueIds.toLocaleString()}</dd>
+              </div>
+              {result.notFound.length > 0 && (
+                <div className="flex flex-col">
+                  <dt>Not found</dt>
+                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">{result.notFound.length.toLocaleString()}</dd>
+                </div>
+              )}
+              {result.invalid.length > 0 && (
+                <div className="flex flex-col">
+                  <dt>Invalid IDs</dt>
+                  <dd className="order-first text-base font-semibold tabular-nums text-amber-300">{result.invalid.length.toLocaleString()}</dd>
+                </div>
+              )}
+            </dl>
+            <p className="text-xs text-muted" role="status">
+              {totalItems === 0 ? "No matching videos" : (
+                <>
+                  Showing <span className="font-semibold tabular-nums text-ink">
+                    {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString()}–{Math.min(currentPage * PAGE_SIZE, totalItems).toLocaleString()}
+                  </span> of {totalItems.toLocaleString()}
+                </>
+              )}
+            </p>
+            {pageCount > 1 && (
+              <nav aria-label="Library pagination" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPage(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                >
+                  Prev
+                </Button>
+                <span className="text-center text-xs tabular-nums text-muted">
+                  Page <strong className="font-semibold text-ink">{currentPage.toLocaleString()}</strong> of {pageCount.toLocaleString()}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPage(currentPage + 1)}
+                  disabled={currentPage >= pageCount}
+                >
+                  Next
+                </Button>
+              </nav>
+            )}
+          </section>
+        )}
+
+        {result && (
+          <section aria-label="Search and filters" className="grid min-w-0 gap-1.5 px-3 py-2">
+            <label className="relative block min-w-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <input
+                type="search"
+                aria-label="Search library"
+                placeholder="Search titles, channels, artists…"
+                value={filters.query}
+                onChange={(e) => setFilter("query", e.target.value)}
+                className="h-9 w-full rounded-lg border border-control bg-recessed pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand"
+              />
+            </label>
+            <details className="group">
+              <summary className="flex h-8 w-full cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-secondary group-open:bg-raised hover:bg-raised [&::-webkit-details-marker]:hidden">
+                <ListFilter className="size-3.5 text-brand" />
+                Filters
+                {isFiltered() && <span className="rounded-full bg-brand/15 px-1.5 text-brand">active</span>}
+                <ChevronDown className="ml-auto size-3.5 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                <select aria-label="Channel" value={filters.channel} onChange={(e) => setFilter("channel", e.target.value)} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                  <option value="all">All channels</option>
+                  {channels.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <select aria-label="Duration" value={filters.duration} onChange={(e) => setFilter("duration", e.target.value as Filters["duration"])} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                  <option value="all">Any duration</option>
+                  <option value="short">&lt; 5 min</option>
+                  <option value="medium">5 – 20 min</option>
+                  <option value="long">&gt; 20 min</option>
+                </select>
+                <input type="number" aria-label="Minimum views" min={0} placeholder="Min views" value={filters.minViews} onChange={(e) => setFilter("minViews", e.target.value)} className="no-spinner h-8 w-full rounded-lg border border-control bg-recessed px-2 text-xs text-ink placeholder:text-muted focus:border-brand" />
+                <select aria-label="Availability" value={filters.status} onChange={(e) => setFilter("status", e.target.value as Filters["status"])} className="h-8 w-full min-w-0 rounded-lg border border-control bg-recessed px-2 text-xs text-ink focus:border-brand">
+                  <option value="all">All status</option>
+                  <option value="found">Found only</option>
+                  <option value="notFound">Not found only</option>
+                </select>
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted"><input type="checkbox" checked={filters.musicOnly} onChange={(e) => setFilter("musicOnly", e.target.checked)} className="size-3.5 accent-brand" />Music only</label>
+                <label className="flex min-h-7 items-center gap-1 text-xs text-muted"><input type="checkbox" checked={filters.downloadedOnly} onChange={(e) => setFilter("downloadedOnly", e.target.checked)} className="size-3.5 accent-brand" /><span>Downloaded ({downloadedIds.size})</span></label>
+                {isFiltered() && <Button size="sm" variant="ghost" className="col-span-2 justify-self-start" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Clear</Button>}
+              </div>
+            </details>
+          </section>
+        )}
+
         <form
           onSubmit={handleSubmit}
-          className="grid gap-3 rounded-xl border border-slate-800 bg-[#1b1015] p-3 shadow-xl shadow-black/20 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-4"
+          className="grid gap-1.5 px-3 py-2"
         >
-          <div className="sm:min-w-36">
-            <p className="text-sm font-semibold text-slate-100">Load a library</p>
-            <p className="text-xs text-slate-500">One video ID per CSV row — or multiple Takeout CSVs</p>
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Load a library</h2>
+            <p className="mt-0.5 text-xs text-muted">One video ID per row or multiple Takeout CSVs</p>
           </div>
           <input
             ref={fileRef}
             type="file"
             accept=".csv,text/csv"
+            aria-label="Library CSV files"
             multiple
             onChange={(e) => {
               const list = e.target.files;
@@ -1074,9 +1171,9 @@ export default function Home() {
               );
               setMergeNote(null);
             }}
-            className="block min-w-0 w-full cursor-pointer rounded-lg border border-dashed border-slate-700 bg-slate-950/40 p-1.5 text-xs text-slate-400 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-red-500 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-white hover:border-red-400/60 hover:file:bg-red-400"
+            className="block w-full min-w-0 cursor-pointer rounded-lg border border-dashed border-control bg-recessed p-1 text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-raised file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink hover:border-brand/70 hover:file:text-brand"
           />
-          <div className="flex items-center gap-2 sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="sm" disabled={loading}>
               {loading ? (
                 <>
@@ -1092,582 +1189,22 @@ export default function Home() {
             </Button>
           </div>
           {fileName && (
-            <p className="truncate text-xs text-slate-400 sm:col-start-2 sm:-mt-2">Loaded: {fileName}</p>
+            <p className="text-xs break-words text-muted">Loaded: {fileName}</p>
           )}
           {mergeNote && (
-            <p className="truncate text-xs text-emerald-300/90 sm:col-start-2 sm:-mt-2">{mergeNote}</p>
+            <p className="text-xs break-words text-emerald-300/90">{mergeNote}</p>
           )}
         </form>
 
         {error && (
-          <p className="mt-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
+          <p className="bg-rose-400/10 px-3 py-2 text-sm text-rose-200" role="alert">
             {error}
           </p>
         )}
 
-        {loading && !result && (
-          <section className="mt-5">
-            <div className="responsive-table mt-2 overflow-hidden rounded-xl border border-slate-800 bg-[#1b1015] shadow-xl shadow-black/10">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="w-8 px-3 py-2">
-                      <span className="sr-only">Select</span>
-                    </th>
-                    <th className="px-4 py-3 font-medium">Video</th>
-                    <th className="hidden px-3 py-2 font-medium lg:table-cell">Channel</th>
-                    <th className="px-3 py-2 font-medium">Duration</th>
-                    <th className="px-3 py-2 font-medium">Views</th>
-                    <th className="hidden px-3 py-2 font-medium xl:table-cell">Published</th>
-                    <th className="px-3 py-2 font-medium">YouTube</th>
-                    <th className="px-3 py-2 font-medium">Download</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 bg-[#1b1015]">
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <tr key={i}>
-                      <td className="px-3 py-2">
-                        <div className="size-3.5 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <div className="h-8 w-14 shrink-0 animate-pulse rounded bg-slate-800" />
-                          <div className="h-3 w-2/5 animate-pulse rounded bg-slate-800" />
-                        </div>
-                      </td>
-                      <td className="hidden px-3 py-2 lg:table-cell">
-                        <div className="h-3 w-24 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="h-3 w-12 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="h-3 w-10 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="hidden px-3 py-2 xl:table-cell">
-                        <div className="h-3 w-20 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="size-4 animate-pulse rounded bg-slate-800" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="h-7 w-24 animate-pulse rounded-lg bg-slate-800" />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {result && (
-          <section className="mt-5">
-            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-slate-400">
-              <span>
-                <strong className="text-slate-100">
-                  {result.videos.length}
-                </strong>{" "}
-                videos loaded
-              </span>
-              <span>{result.uniqueIds} unique IDs in CSV</span>
-              {result.notFound.length > 0 && (
-                <span className="text-amber-300">
-                  {result.notFound.length} not found
-                </span>
-              )}
-              {result.invalid.length > 0 && (
-                <span className="text-amber-300">
-                  {result.invalid.length} invalid IDs skipped
-                </span>
-              )}
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
-              <label className="relative min-w-0 flex-1 sm:max-w-lg">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="search"
-                  aria-label="Search library"
-                  placeholder="Search titles, channels, artists…"
-                  value={filters.query}
-                  onChange={(e) => setFilter("query", e.target.value)}
-                  className="h-10 w-full rounded-lg border border-slate-700 bg-slate-950/70 pl-9 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-red-500"
-                />
-              </label>
-              <details className="filter-details group relative">
-                <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
-                  <ListFilter className="size-3.5 text-red-400" />
-                  Filters
-                  {isFiltered() && <span className="rounded-full bg-red-500/15 px-1.5 text-red-200">active</span>}
-                  <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="filter-panel mt-2 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2">
-                  <select value={filters.channel} onChange={(e) => setFilter("channel", e.target.value)} className="h-8 rounded-lg border border-slate-700 bg-slate-950/70 px-2 text-xs text-slate-100 outline-none focus:border-red-500">
-                    <option value="all">All channels</option>
-                    {channels.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <select value={filters.duration} onChange={(e) => setFilter("duration", e.target.value as Filters["duration"])} className="h-8 rounded-lg border border-slate-700 bg-slate-950/70 px-2 text-xs text-slate-100 outline-none focus:border-red-500">
-                    <option value="all">Any duration</option>
-                    <option value="short">&lt; 5 min</option>
-                    <option value="medium">5 – 20 min</option>
-                    <option value="long">&gt; 20 min</option>
-                  </select>
-                  <input type="number" min={0} placeholder="Min views" value={filters.minViews} onChange={(e) => setFilter("minViews", e.target.value)} className="no-spinner h-8 w-24 rounded-lg border border-slate-700 bg-slate-950/70 px-2 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-red-500" />
-                  <select value={filters.status} onChange={(e) => setFilter("status", e.target.value as Filters["status"])} className="h-8 rounded-lg border border-slate-700 bg-slate-950/70 px-2 text-xs text-slate-100 outline-none focus:border-red-500">
-                    <option value="all">All status</option>
-                    <option value="found">Found only</option>
-                    <option value="notFound">Not found only</option>
-                  </select>
-                  <label className="flex h-8 items-center gap-1.5 text-xs text-slate-400"><input type="checkbox" checked={filters.musicOnly} onChange={(e) => setFilter("musicOnly", e.target.checked)} className="size-3.5 accent-red-500" />Music only</label>
-                  <label className="flex h-8 items-center gap-1.5 text-xs text-slate-400"><input type="checkbox" checked={filters.downloadedOnly} onChange={(e) => setFilter("downloadedOnly", e.target.checked)} className="size-3.5 accent-red-500" />Downloaded <span className="text-slate-500">({downloadedIds.size})</span></label>
-                  {isFiltered() && <Button size="sm" variant="ghost" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Clear</Button>}
-                </div>
-              </details>
-              {downloadedCount > 0 && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={zipAllDownloads}
-                  disabled={zipLoading}
-                  title="Zip all downloaded files and save the archive via your browser"
-                >
-                  {zipLoading ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Archive className="size-3.5" />
-                  )}
-                  {zipLoading ? "Zipping…" : `Zip all (${downloadedCount})`}
-                </Button>
-              )}
-              {zipMeta && (
-                <span className="text-xs text-slate-500">
-                  Last export: {zipMeta.count.toLocaleString()} file
-                  {zipMeta.count === 1 ? "" : "s"} ·{" "}
-                  {zipMeta.sizeBytes >= 1e9
-                    ? `${(zipMeta.sizeBytes / 1024 ** 3).toFixed(2)} GB`
-                    : `${(zipMeta.sizeBytes / 1024 ** 2).toFixed(1)} MB`}{" "}
-                  ·{" "}
-                  {new Date(zipMeta.builtAt).toLocaleString(undefined, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </span>
-              )}
-            </div>
-
-            {zipNote && (
-              <p className="mt-2 text-xs text-emerald-300/90">{zipNote}</p>
-            )}
-            <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">
-              {totalItems === 0
-                ? "Showing 0"
-                : `Showing ${((currentPage - 1) * pageSize + 1).toLocaleString()}–${Math.min(currentPage * pageSize, totalItems).toLocaleString()} of ${totalItems.toLocaleString()}`}
-              {isFiltered() &&
-                ` (${(result.videos.length + result.notFound.length).toLocaleString()} loaded)`}
-            </p>
-
-            {(pageCount > 1 || totalItems > PAGE_SIZE_OPTIONS[0]) && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {pageCount > 1 && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage <= 1}
-                    >
-                      Prev
-                    </Button>
-                    <span className="text-xs text-slate-400">
-                      Page {currentPage.toLocaleString()} of {pageCount.toLocaleString()}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-                      disabled={currentPage >= pageCount}
-                    >
-                      Next
-                    </Button>
-                  </>
-                )}
-                {totalItems > PAGE_SIZE_OPTIONS[0] && (
-                  <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-400">
-                    Rows per page
-                    <select
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                      className="h-8 rounded-lg border border-slate-700 bg-slate-950/70 px-2 text-xs text-slate-100 outline-none focus:border-red-500"
-                    >
-                      {PAGE_SIZE_OPTIONS.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-            )}
-
-            <div className="responsive-table mt-2 overflow-hidden rounded-xl border border-slate-800 bg-[#1b1015] shadow-xl shadow-black/10">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="w-8 px-3 py-2">
-                      <input
-                        ref={headerCheckboxRef}
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={toggleSelectAll}
-                        aria-label="Select all filtered videos"
-                        className="size-3.5 accent-red-500"
-                      />
-                    </th>
-                    <th className="px-4 py-3 font-medium">Video</th>
-                    <th className="hidden px-3 py-2 font-medium lg:table-cell">Channel</th>
-                    <th className="px-3 py-2 font-medium">Duration</th>
-                    <th className="px-3 py-2 font-medium">Views</th>
-                    <th className="hidden px-3 py-2 font-medium xl:table-cell">Published</th>
-                    <th className="px-3 py-2 font-medium">YouTube</th>
-                    <th className="px-3 py-2 font-medium">Download</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 bg-[#1b1015]">
-                  {pageVideos.map((v) => {
-                    const entries = registry[v.id] ?? {};
-                    const allEntries = Object.values(entries);
-                    const doneEntries = allEntries.filter(
-                      (e) => e.status === "done",
-                    );
-                    const activeEntries = allEntries.filter(
-                      (e) =>
-                        e.status === "queued" || e.status === "in_progress",
-                    );
-                    const failedEntries = allEntries.filter(
-                      (e) => e.status === "failed",
-                    );
-                    const isExpanded = expandedId === v.id;
-                    const playingEntry =
-                      playing?.videoId === v.id
-                        ? doneEntries.find(
-                            (e) => e.formatKey === playing.formatKey,
-                          )
-                        : undefined;
-                    return (
-                      <Fragment key={v.id}>
-                        <tr
-                          className={
-                            isExpanded
-                              ? "bg-slate-800/70"
-                              : "hover:bg-slate-800/40"
-                          }
-                        >
-                          <td className="px-3 py-2">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(v.id)}
-                              onChange={() => toggleSelect(v.id)}
-                              aria-label={`Select ${v.title}`}
-                              className="size-3.5 accent-red-500"
-                            />
-                          </td>
-                          <td className="max-w-md px-3 py-2">
-                            <a
-                              href={v.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                               className="group flex items-center gap-2"
-                            >
-                              {v.thumbnail && (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={v.thumbnail}
-                                  alt=""
-                                   className="h-8 w-14 shrink-0 rounded object-cover"
-                                />
-                              )}
-                                <span className="line-clamp-2 font-medium text-slate-100 group-hover:underline">
-                                {v.title}
-                                {v.artist && (
-                                  <span className="ml-2 text-xs font-normal text-slate-500">
-                                    {v.artist}
-                                    {v.album ? ` — ${v.album}` : ""}
-                                  </span>
-                                )}
-                              </span>
-                            </a>
-                            {allEntries.length > 0 && (
-                              <div className="mt-1 flex min-h-[1.25rem] flex-wrap items-center gap-1">
-                                {doneEntries.map((e) => (
-                                  <span
-                                    key={e.formatKey}
-                                    title={e.file}
-                                    className="inline-flex items-center gap-1 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300"
-                                  >
-                                    <Check className="size-2.5" />
-                                    {e.label}
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPlaying(
-                                          playing?.videoId === v.id &&
-                                            playing.formatKey === e.formatKey
-                                            ? null
-                                            : {
-                                                videoId: v.id,
-                                                formatKey: e.formatKey,
-                                              },
-                                        )
-                                      }
-                                      title="Play"
-                                      aria-label={`Play ${e.label}`}
-                                      className="text-emerald-300 hover:text-emerald-100"
-                                    >
-                                      <Play className="size-2.5" />
-                                    </button>
-                                    {e.mode && (
-                                      <button
-                                        type="button"
-                                        onClick={() => redownloadEntry(v.id, e)}
-                                        disabled={
-                                          removingKey ===
-                                          `${v.id}:${e.formatKey}`
-                                        }
-                                        title="Redownload"
-                                        aria-label={`Redownload ${e.label}`}
-                                        className="text-emerald-300 hover:text-emerald-100 disabled:opacity-50"
-                                      >
-                                        {removingKey ===
-                                        `${v.id}:${e.formatKey}` ? (
-                                          <Loader2 className="size-2.5 animate-spin" />
-                                        ) : (
-                                          <RotateCcw className="size-2.5" />
-                                        )}
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        removeDownloadEntry(v.id, e.formatKey)
-                                      }
-                                      disabled={
-                                        removingKey === `${v.id}:${e.formatKey}`
-                                      }
-                                      title="Delete"
-                                      aria-label={`Delete ${e.label}`}
-                                      className="text-emerald-300 hover:text-rose-300 disabled:opacity-50"
-                                    >
-                                      {removingKey ===
-                                      `${v.id}:${e.formatKey}` ? (
-                                        <Loader2 className="size-2.5 animate-spin" />
-                                      ) : (
-                                        <Trash2 className="size-2.5" />
-                                      )}
-                                    </button>
-                                  </span>
-                                ))}
-                                {activeEntries.map((e) => (
-                                  <span
-                                    key={e.formatKey}
-                                    className="inline-flex items-center gap-0.5 rounded bg-slate-800/70 px-1.5 py-px text-[10px] text-slate-400"
-                                  >
-                                    <Download className="size-2.5 animate-pulse" />
-                                    {e.label}
-                                  </span>
-                                ))}
-                                {failedEntries.map((e) => {
-                                  const key = `${v.id}:${e.formatKey}`;
-                                  const removing = removingKey === key;
-                                  return (
-                                    <span
-                                      key={e.formatKey}
-                                      title={e.error}
-                                      className="inline-flex items-center gap-0.5 rounded bg-rose-400/10 px-1.5 py-px text-[10px] text-rose-300"
-                                    >
-                                      <RotateCw className="size-2.5" />
-                                      {e.label}
-                                      {e.mode && (
-                                        <button
-                                          type="button"
-                                          onClick={() => redownloadEntry(v.id, e)}
-                                          disabled={removing}
-                                          title="Retry"
-                                          aria-label={`Retry ${e.label}`}
-                                          className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
-                                        >
-                                          {removing ? (
-                                            <Loader2 className="size-2.5 animate-spin" />
-                                          ) : (
-                                            <RotateCcw className="size-2.5" />
-                                          )}
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          removeDownloadEntry(v.id, e.formatKey)
-                                        }
-                                        disabled={removing}
-                                        title="Delete"
-                                        aria-label={`Delete ${e.label}`}
-                                        className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
-                                      >
-                                        {removing ? (
-                                          <Loader2 className="size-2.5 animate-spin" />
-                                        ) : (
-                                          <Trash2 className="size-2.5" />
-                                        )}
-                                      </button>
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {playingEntry && (
-                              <div className="mt-1.5 flex items-center gap-1.5">
-                                {/\.(m4a|mp3|opus|ogg|weba)$/i.test(
-                                  playingEntry.file ?? "",
-                                ) ? (
-                                  <audio
-                                    key={playingEntry.formatKey}
-                                    controls
-                                    autoPlay
-                                    src={`/api/downloads/file?videoId=${v.id}&formatKey=${encodeURIComponent(playingEntry.formatKey)}`}
-                                    className="h-8 w-full max-w-md"
-                                  />
-                                ) : (
-                                  <video
-                                    key={playingEntry.formatKey}
-                                    controls
-                                    autoPlay
-                                    src={`/api/downloads/file?videoId=${v.id}&formatKey=${encodeURIComponent(playingEntry.formatKey)}`}
-                                    className="w-full max-w-md rounded-lg"
-                                  />
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setPlaying(null)}
-                                  title="Close player"
-                                  aria-label="Close player"
-                                  className="text-slate-500 hover:text-slate-100"
-                                >
-                                  <X className="size-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                          <td className="hidden px-3 py-2 text-slate-400 lg:table-cell">
-                            {v.channel || "-"}
-                          </td>
-                          <td className="px-3 py-2 tabular-nums text-slate-400">
-                            {formatDuration(v.duration)}
-                          </td>
-                          <td className="px-3 py-2 tabular-nums text-slate-400">
-                            {formatCount(v.viewCount)}
-                          </td>
-                          <td className="hidden px-3 py-2 text-slate-400 xl:table-cell">
-                            {v.publishedAt
-                              ? new Date(v.publishedAt).toLocaleDateString()
-                              : "-"}
-                          </td>
-                          <td className="px-3 py-2">
-                            <div className="flex items-center gap-1.5">
-                              <a
-                                href={v.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Open on YouTube"
-                                className="inline-flex text-slate-500 hover:text-slate-100"
-                              >
-                                <ExternalLink className="size-4" />
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() => deleteVideoRow(v.id)}
-                                disabled={deletingVideoId === v.id}
-                                title="Remove from library"
-                                aria-label={`Remove ${v.title} from library`}
-                                className="inline-flex text-slate-500 hover:text-rose-300 disabled:opacity-50"
-                              >
-                                {deletingVideoId === v.id ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="size-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => toggleFormats(v.id)}
-                            >
-                              <ChevronDown
-                                className={`size-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                              />
-                              Formats
-                            </Button>
-                          </td>
-                        </tr>
-                        {isExpanded && (
-                          <tr className="bg-slate-950/40">
-                            <td colSpan={8} className="px-4 py-3 sm:px-6">
-                              <FormatPanel
-                                video={v}
-                                formats={formatsByVideo[v.id]}
-                                loading={!!formatsLoading[v.id]}
-                                error={formatsError[v.id]}
-                                entries={entries}
-                                pending={pendingDownloads}
-                                onDownload={requestDownload}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                  {pageNotFound.map((id) => (
-                    <tr key={id} className="bg-amber-400/10">
-                      <td className="px-3 py-2 text-amber-200">
-                        Not found: <code>{id}</code>
-                      </td>
-                      <td colSpan={6} />
-                      <td className="px-3 py-2">
-                        {VIDEO_ID_RE.test(id) && (
-                          <button
-                            type="button"
-                            onClick={() => deleteVideoRow(id)}
-                            disabled={deletingVideoId === id}
-                            title="Remove from library"
-                            aria-label={`Remove ${id} from library`}
-                            className="inline-flex text-slate-500 hover:text-rose-300 disabled:opacity-50"
-                          >
-                            {deletingVideoId === id ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-3.5" />
-                            )}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
         {result && selected.size > 0 && (
-          <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 shadow-lg backdrop-blur">
-            <span className="text-xs font-semibold text-red-200">
+          <section aria-label="Batch downloads" className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+            <span className="w-full text-xs font-semibold text-brand">
               {selected.size} selected
             </span>
             <Button
@@ -1703,7 +1240,462 @@ export default function Home() {
             >
               Clear
             </Button>
+          </section>
+        )}
+        {(downloadedCount > 0 || zipMeta || zipNote) && (
+          <section aria-label="Download archive" className="grid gap-1.5 px-3 py-2">
+            {downloadedCount > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={zipAllDownloads}
+                disabled={zipLoading}
+                title="Zip all downloaded files and save the archive via your browser"
+              >
+                {zipLoading ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Archive className="size-3.5" />
+                )}
+                {zipLoading ? "Zipping…" : `Zip all (${downloadedCount.toLocaleString()})`}
+              </Button>
+            )}
+            {zipMeta && (
+              <p className="text-xs text-muted">
+                Last export{" "}
+                <span className="font-semibold tabular-nums text-ink">
+                  {zipMeta.count.toLocaleString()} file{zipMeta.count === 1 ? "" : "s"} ·{" "}
+                  {zipMeta.sizeBytes >= 1e9
+                    ? `${(zipMeta.sizeBytes / 1024 ** 3).toFixed(2)} GB`
+                    : `${(zipMeta.sizeBytes / 1024 ** 2).toFixed(1)} MB`}
+                </span>
+                <span className="block">
+                  {new Date(zipMeta.builtAt).toLocaleString(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </span>
+              </p>
+            )}
+            {zipNote && (
+              <p className="text-xs text-emerald-300/90">{zipNote}</p>
+            )}
+          </section>
+        )}
+      </aside>
+
+      <main className="flex min-w-0 flex-col lg:max-h-full">
+        {loading && !result && (
+          <div className="overflow-auto rounded-xl border border-divider bg-surface lg:min-h-0">
+            <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
+              <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="w-8 px-2 py-1">
+                    <span className="sr-only">Select</span>
+                  </th>
+                  <th className="w-full px-2 py-1.5 font-medium">Video</th>
+                  <th className="hidden px-2 py-1 font-medium lg:table-cell">Channel</th>
+                  <th className="px-2 py-1 font-medium">Duration</th>
+                  <th className="px-2 py-1 font-medium">Views</th>
+                  <th className="hidden px-2 py-1 font-medium xl:table-cell">Published</th>
+                  <th className="px-2 py-1 font-medium">YouTube</th>
+                  <th className="px-2 py-1 font-medium">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {Array.from({ length: PAGE_SIZE }, (_, i) => (
+                  <tr key={i}>
+                    <td className="px-2 py-1">
+                      <div className="size-3.5 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-14 shrink-0 animate-pulse rounded bg-raised" />
+                        <div className="h-3 w-2/5 animate-pulse rounded bg-raised" />
+                      </div>
+                    </td>
+                    <td className="hidden px-2 py-1 lg:table-cell">
+                      <div className="h-3 w-24 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="px-2 py-1">
+                      <div className="h-3 w-12 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="px-2 py-1">
+                      <div className="h-3 w-10 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="hidden px-2 py-1 xl:table-cell">
+                      <div className="h-3 w-20 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="px-2 py-1">
+                      <div className="size-4 animate-pulse rounded bg-raised" />
+                    </td>
+                    <td className="px-2 py-1">
+                      <div className="h-7 w-24 animate-pulse rounded-lg bg-raised" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        )}
+
+        {result && (
+          <div role="region" aria-label="Library results" tabIndex={0} className="overflow-auto rounded-xl border border-divider bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:min-h-0">
+            <table className="w-full min-w-[30rem] text-left text-xs sm:text-sm">
+              <thead className="sticky top-0 z-10 bg-recessed text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="w-8 px-2 py-1">
+                    <input
+                      ref={headerCheckboxRef}
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleSelectAll}
+                      aria-label="Select all videos on this page"
+                      className="size-3.5 accent-brand"
+                    />
+                  </th>
+                  <th className="w-full px-2 py-1.5 font-medium">Video</th>
+                  <th className="hidden px-2 py-1 font-medium lg:table-cell">Channel</th>
+                  <th className="px-2 py-1 font-medium">Duration</th>
+                  <th className="px-2 py-1 font-medium">Views</th>
+                  <th className="hidden px-2 py-1 font-medium xl:table-cell">Published</th>
+                  <th className="px-2 py-1 font-medium">YouTube</th>
+                  <th className="px-2 py-1 font-medium">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {pageVideos.map((v) => {
+                  const entries = registry[v.id] ?? {};
+                  const allEntries = Object.values(entries);
+                  const doneEntries = allEntries.filter(
+                    (e) => e.status === "done",
+                  );
+                  const activeEntries = allEntries.filter(
+                    (e) =>
+                      e.status === "queued" || e.status === "in_progress",
+                  );
+                  const failedEntries = allEntries.filter(
+                    (e) => e.status === "failed",
+                  );
+                  const isExpanded = expandedId === v.id;
+                  const playingEntry =
+                    playing?.videoId === v.id
+                      ? doneEntries.find(
+                          (e) => e.formatKey === playing.formatKey,
+                        )
+                      : undefined;
+                  return (
+                    <Fragment key={v.id}>
+                      <tr
+                        className={
+                          isExpanded
+                            ? "bg-raised"
+                            : "hover:bg-raised/55"
+                        }
+                      >
+                        <td className="px-2 py-1">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(v.id)}
+                            onChange={() => toggleSelect(v.id)}
+                            aria-label={`Select ${v.title}`}
+                            className="size-3.5 accent-brand"
+                          />
+                        </td>
+                        <td className="max-w-0 px-2 py-1">
+                          <a
+                            href={v.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group flex items-center gap-2"
+                          >
+                            {v.thumbnail && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={v.thumbnail}
+                                alt=""
+                                className="h-7 w-12 shrink-0 rounded object-cover"
+                              />
+                            )}
+                            <span className="min-w-0 truncate font-medium text-ink group-hover:underline" title={v.title}>
+                              {v.title}
+                              {v.artist && (
+                                <span className="ml-2 text-xs font-normal text-muted">
+                                  {v.artist}
+                                  {v.album ? ` — ${v.album}` : ""}
+                                </span>
+                              )}
+                            </span>
+                          </a>
+                          {allEntries.length > 0 && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              {doneEntries.map((e) => (
+                                <span
+                                  key={e.formatKey}
+                                  title={e.file}
+                                  className="inline-flex items-center gap-1 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300"
+                                >
+                                  <Check className="size-2.5" />
+                                  {e.label}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPlaying(
+                                        playing?.videoId === v.id &&
+                                          playing.formatKey === e.formatKey
+                                          ? null
+                                          : {
+                                              videoId: v.id,
+                                              formatKey: e.formatKey,
+                                            },
+                                      )
+                                    }
+                                    title="Play"
+                                    aria-label={`Play ${e.label}`}
+                                    className="text-emerald-300 hover:text-emerald-100"
+                                  >
+                                    <Play className="size-2.5" />
+                                  </button>
+                                  {e.mode && (
+                                    <button
+                                      type="button"
+                                      onClick={() => redownloadEntry(v.id, e)}
+                                      disabled={
+                                        removingKey ===
+                                        `${v.id}:${e.formatKey}`
+                                      }
+                                      title="Redownload"
+                                      aria-label={`Redownload ${e.label}`}
+                                      className="text-emerald-300 hover:text-emerald-100 disabled:opacity-50"
+                                    >
+                                      {removingKey ===
+                                      `${v.id}:${e.formatKey}` ? (
+                                        <Loader2 className="size-2.5 animate-spin" />
+                                      ) : (
+                                        <RotateCcw className="size-2.5" />
+                                      )}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      removeDownloadEntry(v.id, e.formatKey)
+                                    }
+                                    disabled={
+                                      removingKey === `${v.id}:${e.formatKey}`
+                                    }
+                                    title="Delete"
+                                    aria-label={`Delete ${e.label}`}
+                                    className="text-emerald-300 hover:text-rose-300 disabled:opacity-50"
+                                  >
+                                    {removingKey ===
+                                    `${v.id}:${e.formatKey}` ? (
+                                      <Loader2 className="size-2.5 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="size-2.5" />
+                                    )}
+                                  </button>
+                                </span>
+                              ))}
+                              {activeEntries.map((e) => (
+                                <span
+                                  key={e.formatKey}
+                                  className="inline-flex items-center gap-0.5 rounded bg-raised px-1.5 py-px text-[10px] text-muted"
+                                >
+                                  <Download className="size-2.5 animate-pulse" />
+                                  {e.label}
+                                </span>
+                              ))}
+                              {failedEntries.map((e) => {
+                                const key = `${v.id}:${e.formatKey}`;
+                                const removing = removingKey === key;
+                                return (
+                                  <span
+                                    key={e.formatKey}
+                                    title={e.error}
+                                    className="inline-flex items-center gap-0.5 rounded bg-rose-400/10 px-1.5 py-px text-[10px] text-rose-300"
+                                  >
+                                    <RotateCw className="size-2.5" />
+                                    {e.label}
+                                    {e.mode && (
+                                      <button
+                                        type="button"
+                                        onClick={() => redownloadEntry(v.id, e)}
+                                        disabled={removing}
+                                        title="Retry"
+                                        aria-label={`Retry ${e.label}`}
+                                        className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
+                                      >
+                                        {removing ? (
+                                          <Loader2 className="size-2.5 animate-spin" />
+                                        ) : (
+                                          <RotateCcw className="size-2.5" />
+                                        )}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        removeDownloadEntry(v.id, e.formatKey)
+                                      }
+                                      disabled={removing}
+                                      title="Delete"
+                                      aria-label={`Delete ${e.label}`}
+                                      className="text-rose-300 hover:text-rose-100 disabled:opacity-50"
+                                    >
+                                      {removing ? (
+                                        <Loader2 className="size-2.5 animate-spin" />
+                                      ) : (
+                                        <Trash2 className="size-2.5" />
+                                      )}
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {playingEntry && (
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              {/\.(m4a|mp3|opus|ogg|weba)$/i.test(
+                                playingEntry.file ?? "",
+                              ) ? (
+                                <audio
+                                  key={playingEntry.formatKey}
+                                  controls
+                                  autoPlay
+                                  src={`/api/downloads/file?videoId=${v.id}&formatKey=${encodeURIComponent(playingEntry.formatKey)}`}
+                                  className="h-8 w-full max-w-md"
+                                />
+                              ) : (
+                                <video
+                                  key={playingEntry.formatKey}
+                                  controls
+                                  autoPlay
+                                  src={`/api/downloads/file?videoId=${v.id}&formatKey=${encodeURIComponent(playingEntry.formatKey)}`}
+                                  className="w-full max-w-md rounded-lg"
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setPlaying(null)}
+                                title="Close player"
+                                aria-label="Close player"
+                                className="text-muted hover:text-ink"
+                              >
+                                <X className="size-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className="hidden px-2 py-1 max-w-32 truncate text-muted lg:table-cell" title={v.channel ?? undefined}>
+                          {v.channel || "-"}
+                        </td>
+                        <td className="px-2 py-1 tabular-nums text-muted">
+                          {formatDuration(v.duration)}
+                        </td>
+                        <td className="px-2 py-1 tabular-nums text-muted">
+                          {formatCount(v.viewCount)}
+                        </td>
+                        <td className="hidden px-2 py-1 whitespace-nowrap text-muted xl:table-cell">
+                          {v.publishedAt
+                            ? new Date(v.publishedAt).toLocaleDateString()
+                            : "-"}
+                        </td>
+                        <td className="px-2 py-1">
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={v.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open on YouTube"
+                              className="inline-flex text-muted hover:text-ink"
+                            >
+                              <ExternalLink className="size-4" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => deleteVideoRow(v.id)}
+                              disabled={deletingVideoId === v.id}
+                              title="Remove from library"
+                              aria-label={`Remove ${v.title} from library`}
+                              className="inline-flex text-muted hover:text-rose-300 disabled:opacity-50"
+                            >
+                              {deletingVideoId === v.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="size-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-2 py-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleFormats(v.id)}
+                          >
+                            <ChevronDown
+                              className={`size-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                            />
+                            Formats
+                          </Button>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-recessed">
+                          <td colSpan={8} className="px-4 py-3 sm:px-6">
+                            <FormatPanel
+                              video={v}
+                              formats={formatsByVideo[v.id]}
+                              loading={!!formatsLoading[v.id]}
+                              error={formatsError[v.id]}
+                              entries={entries}
+                              pending={pendingDownloads}
+                              onDownload={requestDownload}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+                {pageNotFound.map((id) => (
+                  <tr key={id} className="bg-amber-400/10">
+                    <td />
+                    <td colSpan={6} className="px-2 py-1 text-amber-200">
+                      Not found: <code>{id}</code>
+                    </td>
+                    <td className="px-2 py-1">
+                      {VIDEO_ID_RE.test(id) && (
+                        <button
+                          type="button"
+                          onClick={() => deleteVideoRow(id)}
+                          disabled={deletingVideoId === id}
+                          title="Remove from library"
+                          aria-label={`Remove ${id} from library`}
+                          className="inline-flex text-muted hover:text-rose-300 disabled:opacity-50"
+                        >
+                          {deletingVideoId === id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="size-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!result && !loading && (
+          <p className="rounded-xl border border-divider bg-surface p-3 text-sm text-muted">
+            Import a CSV to see your videos here.
+          </p>
         )}
       </main>
     </div>

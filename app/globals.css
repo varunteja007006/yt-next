@@ -1,34 +1,37 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: #101615;
+  --color-recessed: #121b19;
+  --color-surface: #192321;
+  --color-raised: #23322e;
+  --color-divider: #32423e;
+  --color-control: #627771;
+  --color-ink: #eef6f3;
+  --color-secondary: #d2e0db;
+  --color-muted: #a1b5ae;
+  --color-brand: #85ecc6;
+  --color-brand-hover: #acf5db;
+  --color-on-brand: #10271e;
+}
+
 :root {
-  --ink: #f2e8e8;
-  --muted: #a88f92;
-  --line: #3a242b;
-  --panel: #1b1015;
-  --panel-soft: #2a171e;
-  --canvas: #0f080b;
-  --accent: #ff4d4d;
-  --accent-strong: #ff0000;
-  --danger: #fda4af;
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
-html { background: var(--canvas); }
+html { background: var(--color-canvas); }
 body {
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
-  letter-spacing: -0.01em;
+  background: radial-gradient(ellipse 52rem 24rem at 50% 0%, var(--color-raised), transparent)
+    no-repeat var(--color-canvas);
+  color: var(--color-ink);
+  font-family: system-ui, sans-serif;
 }
 
-button, input, select { font: inherit; }
 .no-spinner { appearance: textfield; }
 .no-spinner::-webkit-inner-spin-button,
 .no-spinner::-webkit-outer-spin-button { margin: 0; appearance: none; }
-button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent);
+:is(button, input, select, a, summary):focus-visible {
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
 
@@ -43,57 +46,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .15s, border-color .15s, color .15s, transform .15s;
+  transition: background-color .15s, border-color .15s, color .15s;
 }
-.button-primary:hover, .button-outline:hover, .button-secondary:hover, .button-ghost:hover { transform: translateY(-1px); }
-.button-primary:disabled, .button-outline:disabled, .button-secondary:disabled, .button-ghost:disabled { cursor: not-allowed; opacity: .5; transform: none; }
-.button-primary { background: var(--accent-strong); color: #fff; }
-.button-primary:hover { background: var(--accent); }
-.button-outline { border-color: var(--line); background: transparent; color: var(--ink); }
-.button-outline:hover { border-color: #74404b; background: var(--panel-soft); }
-.button-secondary { background: #4b1d25; color: #ffd6d6; }
-.button-secondary:hover { background: #66232d; }
-.button-ghost { color: var(--muted); }
-.button-ghost:hover { background: var(--panel-soft); color: var(--ink); }
+.button-primary:disabled, .button-outline:disabled, .button-secondary:disabled, .button-ghost:disabled { cursor: not-allowed; opacity: .5; }
+.button-primary { background: var(--color-brand); color: var(--color-on-brand); }
+.button-primary:hover:enabled { background: var(--color-brand-hover); }
+.button-outline { border-color: var(--color-control); color: var(--color-ink); }
+.button-outline:hover:enabled { border-color: var(--color-muted); background: var(--color-raised); }
+.button-secondary { background: var(--color-raised); color: var(--color-brand); }
+.button-secondary:hover:enabled { border-color: var(--color-control); }
+.button-ghost { color: var(--color-muted); }
+.button-ghost:hover:enabled { background: var(--color-raised); color: var(--color-ink); }
 .button-default { min-height: 2.25rem; padding: 0 .9rem; }
 .button-small { min-height: 1.9rem; padding: 0 .65rem; font-size: .75rem; }
-
-@media (max-width: 700px) {
-  .responsive-table { overflow-x: auto; }
-}
-
-.filter-panel {
-  min-width: min(34rem, calc(100vw - 2rem));
-}
-
-@media (min-width: 701px) {
-  .filter-panel {
-    position: absolute;
-    z-index: 10;
-    top: 100%;
-    right: 0;
-    margin-top: .4rem;
-    padding: .65rem;
-    border: 1px solid var(--line);
-    border-radius: .7rem;
-    background: var(--panel);
-    box-shadow: 0 1rem 2rem rgb(0 0 0 / .25);
-  }
-}
-
-/* Keep the existing utility structure, but give neutral states a warm dark tint. */
-.text-slate-100 { color: #f2e8e8; }
-.text-slate-200 { color: #ead8da; }
-.text-slate-300 { color: #d2b9bd; }
-.text-slate-400 { color: #ad9296; }
-.text-slate-500 { color: #866d73; }
-.text-slate-600 { color: #654c54; }
-.border-slate-700 { border-color: #4b2c35; }
-.border-slate-800 { border-color: #3a242b; }
-.bg-slate-950\/35 { background-color: rgb(18 8 12 / .45); }
-.bg-slate-950\/40 { background-color: rgb(18 8 12 / .55); }
-.bg-slate-950\/70 { background-color: rgb(18 8 12 / .86); }
-.bg-slate-800\/40:hover { background-color: rgb(67 31 40 / .4); }
-.bg-slate-800\/70 { background-color: rgb(67 31 40 / .7); }
-.hover\:bg-slate-800:hover { background-color: #2a171e; }
-.divide-slate-800 > :not(:last-child) { border-color: #3a242b; }
