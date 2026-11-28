@@ -1,7 +1,17 @@
+---
+model: gpt-6.2-sol
+last-updated: 23-11-2026
+user: varunteja
+---
+
 # Local App Improvements
 
 These tasks improve reliability and usability for the intended single-machine,
 local-only deployment. They are ordered roughly by implementation priority.
+
+One of nine work areas is complete. Download deduplication now covers completed
+files. Format lookups and downloads have process timeouts. Duplicate active
+jobs, output buffering limits, and automated coverage remain open.
 
 ## 1. Document the Local-Only Deployment Model (complete)
 

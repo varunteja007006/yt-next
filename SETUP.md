@@ -1,120 +1,148 @@
 # Setup Guide
 
-yt-next is a local, single-user Next.js application for browsing a CSV of
-YouTube video IDs and downloading selected formats. It is designed to run on
-the same machine where the downloaded files will be stored.
+yt-next runs on the machine that stores the library and downloads. It uses
+embedded SQLite and requires internet access to fetch YouTube metadata and media.
 
-## Required Software
+## Install prerequisites
 
-Install the following before starting the app:
+| Tool | Used for |
+| --- | --- |
+| Node.js | Run Next.js and access the built-in `node:sqlite` module. Use Node.js 24 LTS or Node.js 22.13 or later in the 22.x line. |
+| pnpm | Install dependencies from the repository lockfile and run scripts. |
+| `yt-dlp` | List formats and download media. The app enables Node.js as a JavaScript runtime for yt-dlp. |
+| `ffmpeg` | Extract audio and merge separate video and audio streams. |
+| `zip` | Export completed downloads. Install the Info-ZIP command-line tool. |
 
-- **Node.js 22.5 or newer**. The app uses Node's built-in `node:sqlite`
-  module, so older Node versions are not supported.
-- **pnpm**. This repository uses `pnpm-lock.yaml` as its lockfile.
-- **yt-dlp** on your `PATH`. It is used to inspect available formats and to
-  download media.
-- **ffmpeg** on your `PATH`. It is needed for audio extraction and for merging
-  separate video and audio streams. Some muxed downloads can work without it.
+Node.js 22.5 through 22.12 require an experimental flag to load SQLite.
+[Node.js SQLite documentation](https://nodejs.org/download/release/v22.23.0/docs/api/sqlite.html)
 
-There are no separate database, Redis, or cloud storage services required.
+Install Node.js and pnpm using your preferred version manager or the official
+installation instructions. [Node.js downloads](https://nodejs.org/en/download/)
+and [pnpm installation](https://pnpm.io/installation)
 
-## Install External Tools
+Install yt-dlp with its YouTube JavaScript components. Official executables
+bundle them. If you use a distribution package, check whether it includes the
+compatible `yt-dlp-ejs` components. [yt-dlp installation](https://github.com/yt-dlp/yt-dlp/wiki/Installation)
+and [JavaScript components setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 
-Use the package manager appropriate for your operating system. Examples:
-
-### macOS with Homebrew
-
-```bash
-brew install node pnpm yt-dlp ffmpeg
-```
-
-### Ubuntu or Debian
-
-Install Node.js 22 or newer using the official Node.js installer or a version
-manager such as `nvm`. Then install the system tools:
+On Fedora, install `zip` and use `ffmpeg-free` if you do not already have
+FFmpeg. Fedora's build supports a limited set of codecs.
+[Fedora ZIP package](https://packages.fedoraproject.org/pkgs/zip/zip/) and
+[Fedora FFmpeg package](https://packages.fedoraproject.org/pkgs/ffmpeg/ffmpeg-free/)
 
 ```bash
-sudo apt update
-sudo apt install ffmpeg
+sudo dnf install zip
+sudo dnf install ffmpeg-free
 ```
 
-Install `pnpm` using Corepack after Node.js is available:
+For macOS, Homebrew provides `ffmpeg` and macOS typically includes `zip`. On
+Ubuntu or Debian, install the `ffmpeg` and `zip` packages. On Windows, keep the
+project and tools in the same environment. For example, use Ubuntu in WSL with
+the Linux tools.
 
-```bash
-corepack enable
-corepack prepare pnpm@latest --activate
-```
-
-Install `yt-dlp` using the current instructions from the
-[yt-dlp installation guide](https://github.com/yt-dlp/yt-dlp#installation),
-then make sure the executable is available on `PATH`.
-
-### Windows
-
-Install Node.js 22 or newer, then install pnpm, yt-dlp, and ffmpeg using a
-package manager such as `winget` or Chocolatey. Confirm that all executables
-are available in a new PowerShell window.
-
-## Verify Prerequisites
-
-Run these commands from a terminal:
+Verify the tools from the same terminal that will run the app.
 
 ```bash
 node --version
+node -e "require('node:sqlite')"
 pnpm --version
 yt-dlp --version
 ffmpeg -version
+zip -v
 ```
 
-The `node` command must report version `22.5` or newer. The other commands must
-run without a `command not found` or equivalent error.
+## Start the app
 
-## Install and Start
-
-From the project directory:
+Run from the project directory.
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev --hostname localhost
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in a browser. Keep the
-server bound to `localhost`; this app has no authentication or multi-user
-isolation.
+Open [http://localhost:3000](http://localhost:3000). Keep both development and
+production servers bound to localhost. The app has no authentication or
+multi-user isolation.
 
-## Use the App
-
-1. Prepare a CSV containing YouTube video IDs. The app accepts one ID per row
-   and ignores duplicate IDs.
-2. Upload the CSV and select **Fetch metadata**.
-3. Search and filter the resulting catalog by title, channel, duration, views,
-   music metadata, download status, or availability.
-4. Select **Formats** on a video to inspect available downloads.
-5. Choose best video, best audio, or a specific format. Downloads are written
-   under `downloads/<video-id>/`.
-
-## Local Data
-
-The app creates these directories automatically and they are intentionally
-gitignored:
-
-- `data/yt-next.db`: saved CSV library, download registry, and metadata/format
-  caches in SQLite.
-- `downloads/`: downloaded media files.
-
-The user running the server must have write access to the project directory.
-Deleting `data/yt-next.db` removes the saved library. Deleting downloaded files
-is safe; the download registry is reconciled when the downloads API is used.
-
-## Production Run
-
-To build and run the production version locally:
+For a local production run, run the checks and build before starting the server.
 
 ```bash
 pnpm lint
 pnpm exec tsc --noEmit
 pnpm build
-pnpm start
+pnpm start --hostname localhost
 ```
 
-The application is still intended for local use when started this way.
+## Import a library
+
+- **One CSV.** Include a header named `Video ID`, `VideoId`, or `video_id`
+  and one 11-character YouTube ID per row. The app looks up each unique valid
+  ID once. The repository includes a
+  [sample merged CSV](youtube-music-video-ids-merged.csv).
+- **Google Takeout.** Select playlist `*-videos.csv` files and, if available,
+  `music library songs.csv` together in the file picker. The merge accepts up
+  to 50 CSVs at 5 MiB per file and reports counts for unique IDs, IDs appearing
+  more than once, and invalid IDs. The merged result also has to fit the
+  metadata import limit of 5,242,880 characters.
+
+Select **Fetch metadata** to load and save the library. A new import replaces
+the saved library, which the app reloads on startup. **Remove from library**
+drops every CSV row for that video and keeps downloaded media. **Reset**
+clears the saved library and keeps downloaded media.
+
+## Browse and download
+
+1. Use the sidebar to search by title, channel, artist, or album. Open **Filters** for channel,
+   duration, minimum views, availability, music, and download status.
+   Unavailable videos appear when their IDs match the search.
+2. Open **Formats** on a row to choose best video, best audio, or an individual
+   format. For a batch, select rows across pages and choose **Download best
+   video** or **Download best audio** from the selection bar. The table header
+   checkbox selects videos on the current page.
+3. Downloads run one at a time. Use **Play** to preview completed files in
+   the row, **Redownload** to replace a download, or **Delete** to remove its
+   file.
+
+The library displays up to 10 items per page. Use **Prev** and **Next** in
+the sidebar. The page number is restored from the URL on refresh or when you
+follow a pagination link. Invalid page numbers and values below 1 open page 1.
+Values above the last page open the last page. Fresh CSV imports start on page 1.
+
+## Export a ZIP
+
+When downloads are complete, choose **Zip all** to build a flat archive of
+completed files in the local download registry. The archive includes files
+outside the current page, filters, and selection. The browser saves
+`yt-next-downloads.zip` using its download settings. **Last export** shows the
+file count, archive size, and build time.
+
+The button rebuilds `downloads-export.zip` at the project root. The download
+endpoint reuses the server copy when its file list matches the current completed
+downloads. It rebuilds the archive when the copy is missing or the file list
+changes.
+
+## Local storage
+
+The app creates its runtime files in the project directory. The server user
+needs write access there.
+
+| Path | Contents |
+| --- | --- |
+| `data/yt-next.db` | Saved CSV, download registry, metadata and format caches, font-size preference, and last ZIP export details. |
+| `downloads/<video-id>/` | Downloaded audio and video. |
+| `downloads-export.zip` | Server copy of the most recently built ZIP. |
+
+For a backup, stop the server and copy `data/` and `downloads/`. The download
+registry is reconciled with files on disk when the downloads endpoint runs.
+
+## Troubleshooting
+
+- **Formats are missing or yt-dlp cannot find a JavaScript runtime.** Check
+  that `yt-dlp` and `node` are on the server's `PATH` and that yt-dlp has the
+  [matching JavaScript components](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
+- **Audio extraction or video merging fails.** Verify `ffmpeg -version` from the
+  server terminal.
+- **A format lookup or download is slow.** Format lookups time out after 90
+  seconds. Each download process can run for up to 30 minutes after it starts.
+- **Zip all fails to start.** Verify `zip -v` from the server terminal and check
+  that the project directory is writable.

@@ -1,48 +1,44 @@
 # yt-next
 
-A local, single-user YouTube library and downloader. The app imports a CSV
-library, fetches metadata, and downloads selected video or audio formats.
+A local YouTube library and downloader for one user on one machine. Import a CSV
+of video IDs or merge Google Takeout CSVs, browse the library, and queue video or
+audio downloads.
 
-This application is intended to run on one machine and is not configured for
-multi-user or public deployment.
+## Quick start
 
-## Getting Started
-
-### Prerequisites
-
-- Node.js 22.5 or newer, with `node:sqlite` available.
-- [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) on `PATH`.
-- `ffmpeg` on `PATH` for audio extraction and video merging.
-
-### Install and run
-
-Install dependencies with pnpm, then start the development server:
+Use Node.js 24 LTS or Node.js 22.13 or later in the 22.x line, and install pnpm.
+Install `yt-dlp` for formats and downloads, `ffmpeg` for audio extraction and
+stream merging, and `zip` for bulk export. See the [setup guide](SETUP.md) for
+installation, usage, and troubleshooting.
 
 ```bash
-pnpm dev
+pnpm install
+pnpm dev --hostname localhost
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser. Keep the
-server bound to `localhost`; it has no authentication or multi-user isolation.
+Open [http://localhost:3000](http://localhost:3000). Keep the server on localhost
+because the app has no authentication.
 
-For a production build:
+## Library and downloads
+
+- Search by title, channel, artist, or album. Filter results and select videos
+  across pages for a batch download.
+- Open **Formats** to choose best video, best audio, or a specific format.
+  Play completed media in the library, redownload it, or delete the file.
+- Select **Zip all** to export completed downloads as `yt-next-downloads.zip`
+  through your browser.
+
+The app stores the saved library, download registry, caches, and settings in
+`data/yt-next.db`. Media files live in `downloads/`. The server keeps a copy
+of the last ZIP export at `downloads-export.zip`. Git ignores all three paths.
+
+## Development
 
 ```bash
 pnpm lint
 pnpm exec tsc --noEmit
 pnpm build
-pnpm start
+pnpm start --hostname localhost
 ```
 
-## Local Storage
-
-Runtime data is stored beneath the project directory and is intentionally
-gitignored:
-
-- `data/yt-next.db` stores the saved CSV library, the download registry, and
-  the metadata/format caches in SQLite.
-- `downloads/` stores downloaded media.
-
-These directories must be writable by the user running the server. Deleting
-the SQLite database removes the saved library. Download files are reconciled
-with the registry when the downloads API is accessed.
+See the [repository guide](AGENTS.md) and [project todo index](docs/todos/todo.md).

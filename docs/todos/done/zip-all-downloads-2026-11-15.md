@@ -1,3 +1,9 @@
+---
+model: gpt-6.2-sol
+last-updated: 23-11-2026
+user: varunteja
+---
+
 # Zip all downloads
 
 **Completion: 100%**
@@ -24,15 +30,14 @@ download into a single archive at the project root (`downloads-export.zip`).
   as a browser download (`Content-Disposition: attachment`). The on-disk copy
   is a cache guarded by zip export metadata in the `settings` table (files
   included, count, size, built-at): `ensureFreshZip()` in `lib/downloads.ts`
-  compares that record against the completed downloads and rebuilds whenever
-  they differ, so archives fetched after new downloads or deletions are never
-  stale. A matching record means the existing zip is streamed without a
-  rebuild.
+  compares that record against the current completed file paths. It rebuilds
+  the archive when the paths change or the ZIP is missing. A matching record
+  lets the endpoint stream the existing ZIP.
 - `app/page.tsx`: "Zip all (N)" button (only rendered when N > 0) next to the
   Filters panel, with a spinner while running and an emerald success note
   showing the file count and archive size. After the build the client triggers
-  a browser download of `/api/downloads/zip` so the archive lands in the
-  user's Downloads folder regardless of where the server process runs. The
+  a browser download of `/api/downloads/zip` as `yt-next-downloads.zip`
+  using the browser's download settings. The
   registry refresh comes back in the same response. Next to the button a
   "Last export" line (from `zipMeta`, refreshed by the 3s registry poll)
   shows the cached archive's file count, size, and build time.
@@ -40,12 +45,12 @@ download into a single archive at the project root (`downloads-export.zip`).
 ## Why
 
 There was no bulk export path — moving a whole library's worth of downloaded
-media off the machine meant walking `downloads/<videoId>/` by hand. One zip
-with stable per-video folders makes the local library portable in a click.
+media off the machine meant walking `downloads/<videoId>/` by hand. A flat
+archive makes the files easy to browse after extraction.
 
 ## Notes
 
-- Requires the `zip` binary on PATH (present on standard Fedora installs).
+- Requires the Info-ZIP `zip` command on PATH.
 - `downloads-export.zip` is gitignored alongside `downloads/`.
 
 ## Fix (2026-11-15): zip exited with 16
