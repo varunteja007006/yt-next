@@ -1,6 +1,6 @@
 ---
 model: gpt-6.2-sol
-last-updated: 28-11-2026
+last-updated: 05-12-2026
 user: varunteja
 ---
 
@@ -17,6 +17,7 @@ user: varunteja
 
 | File | Description | Status | Completion |
 | --- | --- | --- | ---: |
+| [simple-dependency-upgrades-2026-12-05.md](done/simple-dependency-upgrades-2026-12-05.md) | Apply and verify seven same-major dependency upgrades. | done | 100% |
 | [slim-library-scrollbars-2026-11-28.md](done/slim-library-scrollbars-2026-11-28.md) | Slim down library scrollbars and reserve gutter space. | done | 100% |
 | [yt-dlp-browser-auth-2026-11-28.md](done/yt-dlp-browser-auth-2026-11-28.md) | Enable browser cookies for age-restricted video downloads. | done | 100% |
 | [full-red-theme-2026-09-27.md](done/full-red-theme-2026-09-27.md) | Apply the red theme throughout the app. | done | 100% |
