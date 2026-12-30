@@ -58,6 +58,7 @@ user: varunteja
 | [pagination-scroll-to-top-2026-11-28.md](done/pagination-scroll-to-top-2026-11-28.md) | Return to the top when the library page changes. | done | 100% |
 | [library-table-spacing-2026-11-28.md](done/library-table-spacing-2026-11-28.md) | Improve library table spacing and readability. | done | 100% |
 | [library-thumbnail-layout-2026-11-28.md](done/library-thumbnail-layout-2026-11-28.md) | Align library details and download badges beside the thumbnail. | done | 100% |
+| [dependency-upgrades-2026-12-31.md](done/dependency-upgrades-2026-12-31.md) | Security overrides for transitive vulns plus easy dependency upgrades. | done | 100% |
 
 ## My personal thoughts
 
